@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { insertLibraryBlock, libraryParams, libraryPayload, normalizeTags } from './library.js'
+import { filterTagSuggestions, libraryEmptyMessage, insertLibraryBlock, libraryParams, libraryPayload, normalizeTags } from './library.js'
 import { formSavePayload, formSnapshot, hasFormChanges, questionNumbers } from './formEditor.js'
 import { referenceErrors } from './conditions.js'
 
@@ -90,4 +90,27 @@ test('Параметры списка: пустые фильтры отсутс�
   assert.equal(libraryParams({ type: 'test' }, 0, false).is_test, false)
   assert.equal(libraryParams({ type: 'survey' }).is_test, false)
   assert.equal(libraryParams({ scope: 'mine' }).scope, 'mine')
+})
+
+
+test('Подсказки тегов: пробелы, регистр, исключение выбранных и пустого поиска', () => {
+  const rows = [{ name: 'геометрия', count: 3 }, { name: 'география', count: 2 }, { name: 'алгебра', count: 1 }]
+  assert.deepEqual(filterTagSuggestions(rows, ['  ГЕОМЕТРИЯ  '], ' ГЕО '), [rows[1]])
+  assert.deepEqual(filterTagSuggestions(rows, [], '  '), [])
+  assert.deepEqual(filterTagSuggestions([{ name: '8 класс', count: 1 }], ['8   КЛАСС'], '8'), [])
+  assert.deepEqual(normalizeTags([' География ', rows[1].name]), ['география'])
+})
+
+test('Пустая библиотека: поиск выше доступа, фиксированный тип не считается фильтром', () => {
+  const expected = { all: 'В библиотеке пока нет блоков', mine: 'У вас пока нет своих блоков', public: 'Публичных блоков других составителей пока нет' }
+  for (const [scope, message] of Object.entries(expected)) {
+    const filters = { scope, query: ' ', tag: '', type: 'all' }
+    assert.equal(libraryEmptyMessage(filters), message)
+    for (const change of [{ query: 'нет' }, { tag: 'тег' }, { type: 'test' }]) {
+      assert.equal(libraryEmptyMessage({ ...filters, ...change }), 'Ничего не найдено')
+    }
+    assert.equal(libraryEmptyMessage({ ...filters, type: 'test' }, true), message)
+    assert.equal(libraryEmptyMessage(filters, false), message)
+    assert.equal(libraryEmptyMessage({ ...filters, query: 'нет' }, false), 'Ничего не найдено')
+  }
 })

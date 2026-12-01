@@ -1,13 +1,13 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { listLibraryBlocks } from '../api/library.js'
-import { libraryParams } from '../utils/library.js'
+import { libraryParams, libraryEmptyMessage } from '../utils/library.js'
 const props = defineProps({ fixedType: { default: null }, selecting: Boolean, disabled: Boolean })
 const emit = defineEmits(['edit', 'delete', 'select', 'error'])
 const filters = reactive({ query: '', scope: 'all', type: 'all', tag: '' })
 const items = ref([]), loading = ref(false), error = ref(''), more = ref(false)
 let timer, generation = 0, retryOffset = 0
-const filtered = computed(() => !!filters.query.trim() || !!filters.tag || filters.scope !== 'all' || filters.type !== 'all')
+const emptyMessage = computed(() => libraryEmptyMessage(filters, props.fixedType))
 async function load(offset = 0) {
   clearTimeout(timer)
   const current = ++generation
@@ -64,7 +64,7 @@ defineExpose({ refresh })
     </article>
     <p v-if="loading" role="status">Загрузка…</p>
     <div v-else-if="error" role="alert"><p class="error">{{ error }}</p><button type="button" @click="load(retryOffset)">Повторить</button></div>
-    <p v-else-if="!items.length">{{ filtered ? 'Ничего не найдено' : 'В библиотеке пока нет блоков' }}</p>
+    <p v-else-if="!items.length">{{ emptyMessage }}</p>
     <button v-if="more && !error" type="button" :disabled="loading" @click="load(items.length)">Показать ещё</button>
   </div>
 </template>

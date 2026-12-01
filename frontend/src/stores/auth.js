@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import { restoreSession } from '../utils/session.js'
 import * as authApi from '../api/auth.js'
 
 const storageKey = 'quiz_access_token'
@@ -48,13 +49,11 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function loadUser() {
-    initializationError.value = ''
-    if (!token.value) return
-    try {
-      user.value = await authApi.getMe(token.value)
-    } catch (error) {
-      if (error.status === 401) logout()
-      else initializationError.value = error.message
+    const result = await restoreSession(token.value, authApi.getMe)
+    if (result.expired) logout()
+    else {
+      user.value = result.user
+      initializationError.value = result.error
     }
   }
 

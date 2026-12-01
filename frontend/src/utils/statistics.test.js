@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { formContext, answerBlockTitle, attemptDetails, gradesChart, daysChart, blocksChart, optionLabel, optionsChart, sortedQuestions, shortText, duration, localDate, attemptRow } from './statistics.js'
+import { browserUtcOffsetMinutes, formContext, answerBlockTitle, attemptDetails, gradesChart, daysChart, blocksChart, optionLabel, optionsChart, sortedQuestions, shortText, duration, localDate, attemptRow } from './statistics.js'
 
-test('Диаграммы сохраняют порядок, нули, дни UTC и подписи блоков', () => {
+test('Диаграммы сохраняют порядок, нули, даты сервера и подписи блоков', () => {
   const grades = gradesChart([{ grade: '2', count: 0 }, { grade: '5', count: 3 }])
   assert.deepEqual(grades.labels, ['2', '5'])
   assert.deepEqual(grades.datasets[0].data, [0, 3])
@@ -82,4 +82,11 @@ test('Ответы: полные тексты и обновление номер
   assert.equal(details.answers[0].text_answer, data.answers[0].text_answer)
   assert.ok(details.title.startsWith('Аноним, '))
   assert.equal(data.answers[0].blockTitle, undefined)
+})
+
+
+test('Смещение браузера: UTC+5, UTC, отрицательное и получасовое', () => {
+  for (const [offset, expected] of [[-300, 300], [0, 0], [420, -420], [-330, 330]]) {
+    assert.equal(browserUtcOffsetMinutes({ getTimezoneOffset: () => offset }), expected)
+  }
 })

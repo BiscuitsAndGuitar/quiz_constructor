@@ -43,7 +43,7 @@ def attempt_details(db, attempt):
     return {'attempt': item, 'answers': result}
 
 
-def form_statistics(db, form):
+def form_statistics(db, form, utc_offset_minutes=0):
     data = load_attempt_form(db, form)
     attempts = [dict(row) for row in db.execute(select(
         Attempt.id, Attempt.started_at, Attempt.finished_at, Attempt.score, Attempt.percent,
@@ -60,4 +60,4 @@ def form_statistics(db, form):
         selected.setdefault(answer_id, []).append(choice_id)
     answers = [{'attempt_id': row.attempt_id, 'question_id': row.question_id, 'text': row.text_answer,
                 'score': row.score, 'option_ids': selected.get(row.id, [])} for row in rows]
-    return build_statistics(data, attempts, answers)
+    return build_statistics(data, attempts, answers, utc_offset_minutes)

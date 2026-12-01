@@ -1,5 +1,21 @@
 import { formSavePayload } from './formEditor.js'
 
+export function filterTagSuggestions(rows, selected, query) {
+  const normalize = value => value.trim().replace(/\s+/gu, ' ').toLowerCase()
+  const prefix = normalize(query)
+  const added = new Set(selected.map(normalize))
+  if (!prefix) return []
+  return rows.filter(row => normalize(row.name).startsWith(prefix) && !added.has(normalize(row.name)))
+}
+
+export function libraryEmptyMessage(filters, fixedType = null) {
+  if (filters.query?.trim() || filters.tag?.trim() ||
+      (fixedType === null && filters.type && filters.type !== 'all')) return 'Ничего не найдено'
+  if (filters.scope === 'mine') return 'У вас пока нет своих блоков'
+  if (filters.scope === 'public') return 'Публичных блоков других составителей пока нет'
+  return 'В библиотеке пока нет блоков'
+}
+
 export function normalizeTags(tags) {
   const cleaned = [...new Set(tags.map(tag => tag.trim().replace(/\s+/gu, ' ').toLowerCase()).filter(Boolean))]
   if (cleaned.some(tag => [...tag].length > 30)) throw new Error('Тег должен быть не длиннее 30 символов')

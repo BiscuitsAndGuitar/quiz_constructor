@@ -69,7 +69,7 @@ def question_statistics(question, rows, is_test):
     return result
 
 
-def build_statistics(form, attempts, answers):
+def build_statistics(form, attempts, answers, utc_offset_minutes=0):
     """Все аргументы — обычные данные; запросов к БД и зависимости от FastAPI здесь нет."""
     completed = [attempt for attempt in attempts if attempt['finished_at'] is not None]
     completed_ids = {attempt['id'] for attempt in completed}
@@ -91,7 +91,7 @@ def build_statistics(form, attempts, answers):
         },
         'grade_distribution': grade_counts(form['grading_scale'], [a['grading_scale_id'] for a in completed]) if is_test else None,
         'early_finish_rules': None if is_test else [],
-        'daily_finished': daily_counts([a['finished_at'].date() for a in completed]),
+        'daily_finished': daily_counts([(a['finished_at'] + timedelta(minutes=utc_offset_minutes)).date() for a in completed]),
         'blocks': [] if is_test and len(form['blocks']) >= 2 else None,
         'questions': [],
     }

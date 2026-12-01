@@ -1,13 +1,14 @@
 <script setup>
 import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { createLibraryBlock, updateLibraryBlock, libraryTags } from '../api/library.js'
-import { libraryPayload, normalizeTags } from '../utils/library.js'
+import { libraryPayload, normalizeTags, filterTagSuggestions } from '../utils/library.js'
 import { messageLines } from '../utils/editorDisplay.js'
 const props = defineProps({ item: Object, block: Object, isTest: Boolean })
 const emit = defineEmits(['close', 'saved', 'error'])
 const dialog = ref(null), busy = ref(false), errors = ref([])
 const metadata = reactive({ title: props.item?.title ?? props.block?.title ?? '', description: props.item?.description ?? '',
   tags: [...(props.item?.tags ?? [])], is_public: props.item?.is_public ?? false })
+const tagFocused = ref(false)
 const tagInput = ref(''), tagError = ref(''), suggestions = ref([]), suggestionError = ref('')
 let timer, generation = 0, active = true
 function close() { if (!busy.value) emit('close') }
@@ -16,7 +17,7 @@ function addTags(value = tagInput.value) {
     metadata.tags = normalizeTags([...metadata.tags, ...value.split(',')])
     tagInput.value = ''
     tagError.value = ''
-    suggestions.value = []
+    hideSuggestions()
     return true
   } catch (error) { tagError.value = error.message; return false }
 }
@@ -25,23 +26,31 @@ function tagKey(event) {
   event.preventDefault()
   addTags()
 }
-watch(tagInput, value => {
+function hideSuggestions() {
+  tagFocused.value = false
+  clearTimeout(timer)
+  generation++
+  suggestions.value = []
+}
+function loadSuggestions() {
+  const value = tagInput.value
   clearTimeout(timer)
   const current = ++generation
   suggestions.value = []
   suggestionError.value = ''
-  if (!value.trim()) return
+  if (!tagFocused.value || !value.trim()) return
   timer = setTimeout(async () => {
     try {
       const rows = await libraryTags(value.trim().replace(/\s+/gu, ' ').toLowerCase())
-      if (current === generation) suggestions.value = rows.filter(row => !metadata.tags.includes(row.name))
+      if (current === generation) suggestions.value = filterTagSuggestions(rows, metadata.tags, value)
     } catch (error) {
       if (current !== generation) return
       suggestionError.value = 'Не удалось загрузить подсказки. Тег можно ввести вручную.'
       emit('error', error)
     }
   }, 300)
-})
+}
+watch(tagInput, loadSuggestions)
 async function save() {
   if (busy.value) return
   errors.value = []
@@ -72,12 +81,16 @@ onBeforeUnmount(() => { active = false; generation++; clearTimeout(timer) })
         <div class="field"><label for="library-title">Название</label><input id="library-title" v-model="metadata.title" autofocus required></div>
         <div class="field"><label for="library-description">Описание</label><textarea id="library-description" v-model="metadata.description" rows="3"></textarea></div>
         <div class="field">
-          <label for="library-tags">Теги</label><input id="library-tags" v-model="tagInput" @keydown="tagKey" aria-describedby="library-tag-hint">
+          <label for="library-tags">Теги</label><input id="library-tags" v-model="tagInput" @keydown="tagKey" @focus="tagFocused = true; loadSuggestions()" @input="tagFocused = true" @blur="hideSuggestions" aria-describedby="library-tag-hint">
+          <ul v-if="tagFocused && suggestions.length" class="tag-suggestions" aria-label="Подсказки тегов">
+            <!-- Не даём полю потерять фокус до обработки клика по подсказке. -->
+            <li v-for="tag in suggestions" :key="tag.name"><button type="button" @mousedown.prevent @click="addTags(tag.name)">{{ tag.name }} ({{ tag.count }})</button></li>
+          </ul>
           <p id="library-tag-hint" class="hint">Enter или запятая — добавить тег. До 10 тегов, до 30 символов каждый.</p>
           <div class="actions"><span v-for="tag in metadata.tags" :key="tag">{{ tag }} <button type="button" :aria-label="`Удалить тег ${tag}`" @click="metadata.tags = metadata.tags.filter(value => value !== tag); tagError = ''">×</button></span></div>
           <p v-if="tagError" class="error" role="alert">{{ tagError }}</p>
           <p v-if="suggestionError" class="hint">{{ suggestionError }}</p>
-          <div v-if="suggestions.length" class="actions" aria-label="Подсказки тегов"><button v-for="tag in suggestions" :key="tag.name" type="button" @click="addTags(tag.name)">{{ tag.name }} ({{ tag.count }})</button></div>
+
         </div>
         <label class="checkbox-label"><input v-model="metadata.is_public" type="checkbox"> Публичный</label>
         <p v-if="isTest && metadata.is_public" role="note">Публичный блок показывает правильные ответы всем составителям</p>
@@ -89,5 +102,7 @@ onBeforeUnmount(() => { active = false; generation++; clearTimeout(timer) })
 </template>
 
 <style scoped>
+.tag-suggestions { list-style: none; margin: 0; padding: 0; border: 1px solid #ccc; }
+.tag-suggestions button { width: 100%; text-align: left; }
 .library-metadata-dialog { width: min(600px, calc(100vw - 48px)); max-height: 85vh; overflow-y: auto; overflow-wrap: anywhere; }
 </style>

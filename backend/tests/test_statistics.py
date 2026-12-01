@@ -169,3 +169,40 @@ def test_query_count_does_not_grow_and_unfinished_not_in_metrics(client, db_sess
     assert result['summary']['started'] == 10 and result['summary']['finished'] == 0
     assert result['summary']['avg_score'] is None
     assert len(result['questions']) == 3
+
+
+@pytest.mark.parametrize('offset,expected', [(0, '2026-11-24'), (300, '2026-11-25'), (-720, '2026-11-24')])
+def test_statistics_day_offset(client, db_session, users, offset, expected):
+    form = create(client, users[0])
+    moment = datetime(2026, 11, 24, 20)
+    db_session.add(Attempt(form_id=form['id'], attempt_key='offset-test', started_at=moment - timedelta(minutes=1), finished_at=moment))
+    db_session.commit()
+    response = client.get(f"/forms/{form['id']}/stats", params={'utc_offset_minutes': offset}, headers=headers(users[0]))
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result.pop('daily_finished') == [{'date': expected, 'count': 1}]
+    original = stats(client, form, users[0])
+    original.pop('daily_finished')
+    assert result == original
+
+
+@pytest.mark.parametrize('offset', [1000, -721, 841, 'abc', '1.5'])
+def test_statistics_invalid_offset(client, users, offset):
+    form = create(client, users[0])
+    response = client.get(f"/forms/{form['id']}/stats", params={'utc_offset_minutes': offset}, headers=headers(users[0]))
+    assert response.status_code == 422
+
+
+def test_statistics_offset_boundaries_and_empty_days(client, db_session, users):
+    form = create(client, users[0])
+    for moment in [datetime(2026, 11, 24, 18, 59), datetime(2026, 11, 24, 19), datetime(2026, 11, 24, 23, 59), datetime(2026, 11, 27, 0)]:
+        db_session.add(Attempt(form_id=form['id'], attempt_key='offset-test', started_at=moment, finished_at=moment))
+    db_session.commit()
+    def days(offset):
+        response = client.get(f"/forms/{form['id']}/stats", params={'utc_offset_minutes': offset}, headers=headers(users[0]))
+        assert response.status_code == 200
+        return response.json()['daily_finished']
+    assert days(300) == [{'date': '2026-11-24', 'count': 1}, {'date': '2026-11-25', 'count': 2},
+                         {'date': '2026-11-26', 'count': 0}, {'date': '2026-11-27', 'count': 1}]
+    assert days(-60) == [{'date': '2026-11-24', 'count': 3}, {'date': '2026-11-25', 'count': 0}, {'date': '2026-11-26', 'count': 1}]
+    assert days(840)

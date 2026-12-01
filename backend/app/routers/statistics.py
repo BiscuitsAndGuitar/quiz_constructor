@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -20,5 +20,6 @@ def details(attempt=Depends(get_author_attempt), db: Session = Depends(get_db)):
 
 
 @router.get('/forms/{id}/stats', response_model=FormStatistics, response_model_exclude_unset=True)
-def statistics(form=Depends(get_owned_form), db: Session = Depends(get_db)):
-    return form_statistics(db, form)
+def statistics(form=Depends(get_owned_form), db: Session = Depends(get_db),
+               utc_offset_minutes: int = Query(default=0, ge=-720, le=840)):
+    return form_statistics(db, form, utc_offset_minutes)

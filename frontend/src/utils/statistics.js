@@ -69,3 +69,6 @@ export function attemptDetails(data, questionBlocks, isTest) {
     answers: data.answers.map(answer => ({ ...answer, blockTitle: answerBlockTitle(answer, questionBlocks) })),
   }
 }
+export function browserUtcOffsetMinutes(date = new Date()) {
+  return -date.getTimezoneOffset() || 0
+}

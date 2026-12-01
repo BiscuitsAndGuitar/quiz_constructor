@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
 import { getStatistics, getStatisticsForm, getFormAttempts, getAttemptDetails } from '../api/statistics.js'
-import { formContext, attemptDetails, gradesChart, daysChart, blocksChart, optionsChart, sortedQuestions, shortText, duration, attemptRow } from '../utils/statistics.js'
+import { browserUtcOffsetMinutes, formContext, attemptDetails, gradesChart, daysChart, blocksChart, optionsChart, sortedQuestions, shortText, duration, attemptRow } from '../utils/statistics.js'
 import StatisticsChart from '../components/StatisticsChart.vue'
 import AttemptDetailsDialog from '../components/AttemptDetailsDialog.vue'
 import MessageDialog from '../components/MessageDialog.vue'
@@ -52,7 +52,7 @@ async function loadStatistics() {
   errorText.value = ''
   status.value = null
   try {
-    const data = await getStatistics(route.params.id)
+    const data = await getStatistics(route.params.id, browserUtcOffsetMinutes())
     if (current === generation) stats.value = data
   } catch (error) {
     if (current !== generation) return
@@ -144,7 +144,7 @@ watch(() => route.params.id, async id => {
         <p v-if="!stats.summary.finished">Пока нет завершённых прохождений</p>
         <template v-else>
           <StatisticsChart v-if="stats.form.is_test && grades.labels.length" :data="grades" title="Распределение оценок" />
-          <StatisticsChart v-if="days.labels.length" :data="days" line title="Завершения по дням (дни по UTC)" />
+          <StatisticsChart v-if="days.labels.length" :data="days" line title="Завершения по дням (дни по вашему времени)" />
         </template>
         <template v-if="!stats.form.is_test && context.hasRules">
           <h2>Досрочное завершение</h2>
