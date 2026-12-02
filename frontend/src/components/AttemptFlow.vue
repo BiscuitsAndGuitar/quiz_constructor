@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { visibleContent, attemptPages, pageIndex, missingRequired, finishAnswers, hasAnswer } from '../utils/attempt.js'
 import AttemptQuestion from './AttemptQuestion.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
-const props = defineProps({ state: { type: Object, required: true }, busy: Boolean })
+const props = defineProps({ state: { type: Object, required: true }, busy: Boolean, skipUnansweredConfirmation: Boolean })
 const emit = defineEmits(['change', 'finish'])
 const state = computed(() => props.state)
 const form = computed(() => state.value.form)
@@ -36,7 +36,7 @@ async function prepareFinish() {
   const ids = missingRequired(form.value, questions, state.value.answers)
   if (ids.length) { await showMissing(ids); return null }
   const count = questions.filter(q => q.type !== 'info' && !hasAnswer(state.value.answers[q.id])).length
-  if (form.value.is_test && count && !await confirm.value.ask({ title: 'Завершение теста',
+  if (!props.skipUnansweredConfirmation && form.value.is_test && count && !await confirm.value.ask({ title: 'Завершение теста',
     message: `Вы не ответили на ${count} вопросов. Завершить?`, confirmText: 'Завершить', cancelText: 'Продолжить' })) return null
   return { answers: finishAnswers(questions, state.value.answers), rule: visible.rule }
 }

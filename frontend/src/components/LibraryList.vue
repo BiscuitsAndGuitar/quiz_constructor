@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { listLibraryBlocks } from '../api/library.js'
 import { libraryParams, libraryEmptyMessage } from '../utils/library.js'
 const props = defineProps({ fixedType: { default: null }, selecting: Boolean, disabled: Boolean })
-const emit = defineEmits(['edit', 'delete', 'select', 'error'])
+const emit = defineEmits(['edit', 'delete', 'select', 'preview', 'error'])
 const filters = reactive({ query: '', scope: 'all', type: 'all', tag: '' })
 const items = ref([]), loading = ref(false), error = ref(''), more = ref(false)
 let timer, generation = 0, retryOffset = 0
@@ -58,6 +58,7 @@ defineExpose({ refresh })
       <p>{{ item.is_test ? 'Тест' : 'Опрос' }} · Вопросов: {{ item.questions_count }} · Автор: {{ item.is_mine ? 'Вы' : item.owner_name }} <span v-if="item.is_public">· Публичный</span></p>
       <div class="actions"><button v-for="tag in item.tags" :key="tag" type="button" @click="filters.tag = tag">{{ tag }}</button></div>
       <div class="actions">
+        <button type="button" :disabled="disabled" @click="emit('preview', item)">Просмотр</button>
         <button v-if="selecting" type="button" :disabled="disabled" @click="emit('select', item)">Добавить</button>
         <template v-else-if="item.is_mine"><button type="button" :disabled="disabled" @click="emit('edit', item)">Изменить</button><button type="button" :disabled="disabled" @click="emit('delete', item)">Удалить</button></template>
       </div>

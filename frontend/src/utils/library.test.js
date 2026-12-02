@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { filterTagSuggestions, libraryEmptyMessage, insertLibraryBlock, libraryParams, libraryPayload, normalizeTags } from './library.js'
+import { libraryPreviewForm, filterTagSuggestions, libraryEmptyMessage, insertLibraryBlock, libraryParams, libraryPayload, normalizeTags } from './library.js'
 import { formSavePayload, formSnapshot, hasFormChanges, questionNumbers } from './formEditor.js'
+import { visibleContent, attemptPages } from './attempt.js'
 import { referenceErrors } from './conditions.js'
 
 function example() {
@@ -113,4 +114,57 @@ test('Пустая библиотека: поиск выше доступа, ф�
     assert.equal(libraryEmptyMessage(filters, false), message)
     assert.equal(libraryEmptyMessage({ ...filters, query: 'нет' }, false), 'Ничего не найдено')
   }
+})
+
+
+test('Просмотр блока: настройки, название, ключи и внутренние условия, изображение', () => {
+  const item = { title: 'Название библиотеки', is_test: false, block: example() }
+  item.block.questions[0].finish_rules = [{ key: 'r', message: 'Стоп' }]
+  const original = structuredClone(item)
+  const form = libraryPreviewForm(item)
+  assert.equal(form.title, item.title)
+  assert.equal(form.is_test, false)
+  assert.equal(form.take_by_blocks, true)
+  assert.equal(form.allow_free_navigation, true)
+  assert.equal(form.completion_message, null)
+  assert.equal(form.blocks.length, 1)
+  assert.deepEqual(form.question_order, [1, 2, 3])
+  assert.equal(form.blocks[0].id, 1)
+  const [first, second] = form.blocks[0].questions
+  assert.deepEqual(first.options, [{ id: 1, text: 'Да' }])
+  assert.deepEqual(second.condition.items, [{ question_id: 1, operator: 'chosen', option_id: 1 }])
+  assert.deepEqual(first.image, { id: 7, url: '/uploads/image.png' })
+  assert.deepEqual(first.finish_rules, [])
+  assert.deepEqual(visibleContent(form, {}).blocks[0].questions.map(q => q.id), [1, 3])
+  assert.deepEqual(visibleContent(form, { 1: { option_ids: [1] } }).blocks[0].questions.map(q => q.id), [1, 2, 3])
+  first.image.url = '/changed'
+  assert.deepEqual(item, original)
+})
+
+test('Просмотр публичного тестового блока не содержит правильных ответов и баллов', () => {
+  const item = { title: 'Чужой тест', is_test: true, is_public: true, block: example() }
+  item.block.questions[0].points = 10
+  item.block.questions[0].options[0].is_correct = true
+  item.block.questions[1].correct_text_answers = ['Ответ']
+  const form = libraryPreviewForm(item)
+  assert.equal(form.is_test, true)
+  for (const question of form.blocks[0].questions) {
+    assert.equal('points' in question, false)
+    assert.equal('correct_text_answers' in question, false)
+    assert.ok(question.options.every(option => !('is_correct' in option)))
+  }
+  for (const field of ['time_limit_minutes', 'grading_scale', 'shuffle_questions', 'shuffle_answer_options']) {
+    assert.equal(field in form, false)
+  }
+  assert.equal(item.block.questions[0].options[0].is_correct, true)
+})
+
+test('Просмотр блока только из info остаётся страницей без полей ответа', () => {
+  const form = libraryPreviewForm({ title: 'Пояснение', is_test: false,
+    block: { key: 'b', questions: [{ key: 'info', type: 'info', text: 'Инструкция', image: { id: 9, url: '/uploads/info.png' } }] } })
+  const pages = attemptPages(form, visibleContent(form, {}).blocks)
+  assert.equal(pages.length, 1)
+  assert.equal(pages[0].questions[0].type, 'info')
+  assert.equal(pages[0].numbered.size, 0)
+  assert.deepEqual(pages[0].questions[0].image, { id: 9, url: '/uploads/info.png' })
 })

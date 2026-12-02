@@ -1,3 +1,4 @@
+import { previewForm } from './participant.js'
 import { formSavePayload } from './formEditor.js'
 
 export function filterTagSuggestions(rows, selected, query) {
@@ -92,4 +93,12 @@ export function insertLibraryBlock(block, existingBlocks, makeKey = () => crypto
     for (const rule of question.finish_rules || []) remap(rule.condition)
   }
   return result
+}
+
+export function libraryPreviewForm(item) {
+  return previewForm({
+    title: item.title, is_test: item.is_test,
+    take_by_blocks: true, allow_free_navigation: true, completion_message: null,
+    blocks: [{ ...item.block, questions: item.block.questions.map(question => ({ ...question, finish_rules: [] })) }],
+  })
 }

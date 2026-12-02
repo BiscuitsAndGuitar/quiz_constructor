@@ -12,7 +12,7 @@
 
 | Файл | Что внутри |
 |---|---|
-| `docs/database_schema.md` | 19 таблиц, поля, типы, правила, подсчёт баллов |
+| `docs/database_schema.md` | 20 таблиц, поля, типы, правила, подсчёт баллов |
 | `docs/er_diagram.png` | ER-диаграмма |
 | `docs/api_description.md` | 25 запросов API, примеры JSON, правила показа вопросов, режимы прохождения |
 | `docs/ui_pages_description.md` | Страницы интерфейса и их содержимое |
@@ -81,11 +81,11 @@ AGENTS.md
 
 Полные описания в `docs/`. Здесь то, что нельзя нарушать.
 
-**Пользователи.** `users.is_author`: true для составителя, false для участника. Роль задаётся при регистрации и не меняется. Составитель создаёт и редактирует формы, но не проходит чужие. Участник только проходит.
+**Пользователи и роли.** Роль хранится в `users.role_id` (справочник `roles`: `participant`, `author`, `admin`). Участник или составитель выбирается при регистрации и дальше не меняется; администратором регистрацией стать нельзя, он создаётся служебной командой. В JSON API остаются булевы поля `is_author` и `is_admin`, которые сервер вычисляет по роли (в базе поля `is_author` нет). Составитель создаёт и редактирует формы, но не проходит чужие. Участник только проходит. Администратор не создаёт формы и не проходит их, он модерирует и управляет пользователями.
 
-**Булевы поля вместо строк:** `is_author`, `is_test`, `is_published`, `requires_login`, `take_by_blocks`, `allow_free_navigation`, `shuffle_questions`, `shuffle_answer_options`, `show_correct_answers`, `show_results_by_block`, `is_answer_required`, `allow_partial_scoring`, `match_all`, `is_correct`, `is_public`. Поля `status`, `role`, `type`, `access` в формах **не используются**.
+**Булевы поля вместо строк:** `is_test`, `is_published`, `requires_login`, `take_by_blocks`, `allow_free_navigation`, `shuffle_questions`, `shuffle_answer_options`, `show_correct_answers`, `show_results_by_block`, `is_answer_required`, `allow_partial_scoring`, `match_all`, `is_correct`, `is_public`. Поля `status`, `role`, `type`, `access` в формах **не используются**.
 
-**Справочники.** Типы вопросов (`question_types`: `single`, `multiple`, `text`, `info`) и операторы условий (`condition_operators`: `chosen`, `not_chosen`, `equals`, `contains`, `answered`, `not_answered`) лежат в таблицах и заполняются в миграции. В JSON API передаются текстовые коды, сервер сопоставляет их с номерами.
+**Справочники.** Роли (`roles`: `participant`, `author`, `admin`), типы вопросов (`question_types`: `single`, `multiple`, `text`, `info`) и операторы условий (`condition_operators`: `chosen`, `not_chosen`, `equals`, `contains`, `answered`, `not_answered`) лежат в таблицах и заполняются в миграции. В JSON API передаются текстовые коды, сервер сопоставляет их с номерами.
 
 **Формы и доступ.**
 - Форма открывается по ссылке со случайным `public_code`.
@@ -126,11 +126,11 @@ AGENTS.md
 
 **Картинки.** Одна на вопрос (`questions.image_id`), загрузка отдельным запросом `POST /images`, допустимы jpeg, png, webp, gif до 5 МБ, имя файла на сервере случайное.
 
-## 8. Названия таблиц (19)
+## 8. Названия таблиц (20)
 
-`users`, `forms`, `blocks`, `questions`, `question_types`, `question_choices`, `correct_text_answers`, `images`, `grading_scale`, `condition_groups`, `conditions`, `condition_operators`, `attempts`, `attempt_answers`, `attempt_answer_choices`, `library_blocks`, `tags`, `library_block_tags`, `early_finish_rules`.
+`users`, `roles`, `forms`, `blocks`, `questions`, `question_types`, `question_choices`, `correct_text_answers`, `images`, `grading_scale`, `condition_groups`, `conditions`, `condition_operators`, `attempts`, `attempt_answers`, `attempt_answer_choices`, `library_blocks`, `tags`, `library_block_tags`, `early_finish_rules`.
 
-**Старые названия не использовать:** `options`, `answers`, `answer_options`, `grade_scale`, `accepted_answers`, `show_by_blocks`, `show_block_results`, `shuffle_options`, `is_required`, `is_partial_scoring`, `text_value`, `logic`, `scoring_mode`.
+**Старые названия не использовать:** `options`, `answers`, `answer_options`, `grade_scale`, `accepted_answers`, `show_by_blocks`, `show_block_results`, `shuffle_options`, `is_required`, `is_partial_scoring`, `text_value`, `logic`, `scoring_mode`, `users.is_author` (как поле базы).
 
 ## 9. Соглашения API
 
