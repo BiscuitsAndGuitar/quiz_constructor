@@ -4,7 +4,8 @@ import pytest
 from fastapi import HTTPException
 
 from app.dependencies import require_author, require_participant
-from app.models import User
+from app.models import User, Role
+from app.models.role import AUTHOR, PARTICIPANT
 from app.services.security import PASSWORD_TOO_LONG, PASSWORD_TOO_SHORT, create_access_token, verify_password
 
 
@@ -22,8 +23,9 @@ def test_register(client, db_session, registration, is_author):
     assert response.status_code == 201
     data = response.json()
     assert data == {"id": data["id"], "email": registration["email"].strip().lower(),
-                    "name": "Анна", "is_author": is_author}
+                    "name": "Анна", "is_author": is_author, "is_admin": False}
     user = db_session.get(User, data["id"])
+    assert user.role.code == (AUTHOR if is_author else PARTICIPANT)
     assert user.password_hash != registration["password"]
     assert verify_password(registration["password"], user.password_hash)
 
@@ -113,7 +115,7 @@ def test_me_deleted_user(client, db_session, registration):
 
 
 def test_role_dependencies():
-    author, participant = User(is_author=True), User(is_author=False)
+    author, participant = User(role=Role(code=AUTHOR)), User(role=Role(code=PARTICIPANT))
     assert require_author(author) is author
     assert require_participant(participant) is participant
     for function, user in [(require_author, participant), (require_participant, author)]:

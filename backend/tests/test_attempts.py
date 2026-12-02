@@ -1,3 +1,5 @@
+from app.models import Role
+from app.models.role import AUTHOR
 from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
@@ -286,7 +288,7 @@ def test_concurrent_finish_only_writes_once():
     user_id = form_id = None
     try:
         with Session(engine) as db:
-            user = User(email=f'concurrent-{marker}@example.com', name='Проверка гонки', password_hash='test', is_author=True)
+            user = User(email=f'concurrent-{marker}@example.com', name='Проверка гонки', password_hash='test', role=db.scalars(select(Role).where(Role.code == AUTHOR)).one())
             db.add(user)
             db.flush()
             form = Form(author_id=user.id, title='Проверка гонки', public_code=marker[:20], is_published=True)

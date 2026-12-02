@@ -58,6 +58,7 @@ class UserResponse(BaseModel):
     email: str
     name: str
     is_author: bool
+    is_admin: bool
 
 
 class LoginResponse(BaseModel):

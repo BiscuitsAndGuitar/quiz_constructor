@@ -4,6 +4,7 @@ from jwt import InvalidTokenError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models.role import AUTHOR, PARTICIPANT
 from app.models import Form, User, Attempt, LibraryBlock
 from sqlalchemy import select
 import secrets
@@ -33,13 +34,13 @@ def get_current_user(
 
 
 def require_author(user: User = Depends(get_current_user)) -> User:
-    if not user.is_author:
+    if user.role.code != AUTHOR:
         raise HTTPException(status_code=403, detail="Доступ только для составителя")
     return user
 
 
 def require_participant(user: User = Depends(get_current_user)) -> User:
-    if user.is_author:
+    if user.role.code != PARTICIPANT:
         raise HTTPException(status_code=403, detail="Доступ только для участника")
     return user
 
@@ -88,7 +89,7 @@ def get_author_attempt(id: int, user: User = Depends(require_author), db: Sessio
 
 
 def attempt_participant(user: User | None = Depends(optional_user)):
-    if user is not None and user.is_author:
+    if user is not None and user.role.code != PARTICIPANT:
         raise HTTPException(status_code=403, detail="Составители не могут проходить формы")
     return user
 
@@ -106,7 +107,7 @@ def check_attempt_owner(attempt, user, key):
             raise HTTPException(status_code=403, detail="Неверный ключ попытки")
 
 
-def owned_attempt(id: int, request: Request, user: User | None = Depends(optional_user),
+def owned_attempt(id: int, request: Request, user: User | None = Depends(attempt_participant),
                   x_attempt_key: str | None = Header(default=None), db: Session = Depends(get_db)):
     statement = select(Attempt).where(Attempt.id == id) if 1 <= id <= 2147483647 else select(Attempt).where(False)
     if request.method == "POST":

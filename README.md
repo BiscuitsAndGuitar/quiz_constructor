@@ -1,7 +1,8 @@
 # Конструктор опросов и тестов
 
-Этап 9б: просмотр блока библиотеки перед вставкой — на странице `/library`
-и поверх окна «Добавить из библиотеки», с условиями показа, картинками и info.
+Этап 10а: справочник `roles` и ссылка `users.role_id` вместо поля `users.is_author`.
+В API `is_author` и `is_admin` вычисляются по роли. Панель и команда создания
+администратора пока не реализованы.
 API: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `GET /health`.
 Формы: `GET /my/forms`, `POST /forms`, `GET /forms/{id}`, `PUT /forms/{id}`, `DELETE /forms/{id}`.
 Публикация: `POST /forms/{id}/publish`. Копия: `POST /forms/{id}/copy`.
@@ -16,7 +17,58 @@ API: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `GET /health`.
 
 ## Как запустить
 
-Для этапа 9б новых зависимостей и миграций нет.
+Для этапа 10а новых зависимостей нет; нужна миграция `0003`.
+
+### Миграция ролей (10а): резервная копия и проверка
+
+Остановите backend и не регистрируйте пользователей во время проверки миграции.
+Команды ниже для локальной базы `quiz_constructor`, пользователя `postgres`, порта 5432
+и PostgreSQL 16. Если ваше подключение другое, используйте значения из своего `.env`.
+Пароль вводится по запросу утилиты, в команды его не вставляйте.
+
+```powershell
+cd C:\Users\azatk\PycharmProjects\QUIZ_CONSTRUCTOR\backend
+$pgBin = 'C:\Program Files\PostgreSQL\16\bin'
+$backupPath = Join-Path $env:USERPROFILE ('Downloads\quiz_constructor_before_roles_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.dump')
+& "$pgBin\pg_dump.exe" -h localhost -p 5432 -U postgres -d quiz_constructor -Fc -f $backupPath
+if ($LASTEXITCODE -ne 0) { throw 'Резервная копия не создана' }
+& "$pgBin\psql.exe" -h localhost -p 5432 -U postgres -d quiz_constructor -c "SELECT id, is_author FROM users ORDER BY id;"
+.\.venv\Scripts\python -m alembic upgrade head
+& "$pgBin\psql.exe" -h localhost -p 5432 -U postgres -d quiz_constructor -c "SELECT id, code, name FROM roles ORDER BY id; SELECT u.id, r.code FROM users u JOIN roles r ON r.id=u.role_id ORDER BY u.id;"
+.\.venv\Scripts\python -m alembic current
+```
+
+Для проверки отката после резервного копирования (до создания реальных администраторов):
+
+```powershell
+.\.venv\Scripts\python -m alembic downgrade -1
+& "$pgBin\psql.exe" -h localhost -p 5432 -U postgres -d quiz_constructor -c "SELECT id, is_author FROM users ORDER BY id;"
+.\.venv\Scripts\python -m alembic upgrade head
+& "$pgBin\psql.exe" -h localhost -p 5432 -U postgres -d quiz_constructor -c "SELECT r.code, count(u.id) FROM roles r LEFT JOIN users u ON u.role_id=r.id GROUP BY r.code ORDER BY r.code;"
+```
+
+Откат переводит администратора в участника (`is_author=false`); повторное применение
+миграции не восстанавливает административную роль. Остальные пользователи и данные сохраняются.
+`role_id` обязателен, индексирован, удаление используемой роли запрещено (`RESTRICT`).
+
+Восстановление резервной копии безопаснее сначала выполнить в **новую пустую базу**:
+
+```powershell
+& "$pgBin\createdb.exe" -h localhost -p 5432 -U postgres quiz_constructor_restored
+& "$pgBin\pg_restore.exe" -h localhost -p 5432 -U postgres -d quiz_constructor_restored --exit-on-error $backupPath
+```
+
+При восстановлении в другом терминале задайте `$pgBin` и `$backupPath` заново,
+указав путь существующего dump. После проверки восстановленной базы остановите backend,
+смените имя базы в `DATABASE_URL` на `quiz_constructor_restored` и примените
+`alembic upgrade head` перед запуском нового кода. Исходная база при этом не удаляется.
+
+Регистрация по-прежнему принимает `is_author`; лишние поля (в том числе `is_admin`)
+игнорируются и не влияют на роль. Проверьте `/auth/register`, `/auth/login`, `/auth/me`:
+в ответах есть оба булевых поля. Проверки администратора выполняются тестами с
+временной записью в БД. Frontend не изменён: в `stores/auth.js`, `router/index.js`,
+`HomePage.vue`, `PublicFormPage.vue`, `AppHeader.vue` пока есть предположения
+«не составитель — участник»; административного интерфейса ещё нет, сервер возвращает 403.
 
 ### Ручная проверка просмотра блока (9б)
 
@@ -264,9 +316,9 @@ cd C:\Users\azatk\PycharmProjects\QUIZ_CONSTRUCTOR\backend
 .\.venv\Scripts\python -m alembic upgrade head
 ```
 
-Две миграции создают 19 таблиц приложения, служебную `alembic_version`, четыре типа
-вопросов и шесть операторов условий. Вторая миграция добавляет правила досрочного
-завершения и поля сообщений. Других начальных данных нет.
+Три миграции создают 20 таблиц приложения, служебную `alembic_version`, четыре типа
+вопросов, шесть операторов условий и три роли. Вторая миграция добавляет правила
+досрочного завершения и поля сообщений, третья переносит роли пользователей в справочник.
 
 ### 3. Запуск backend
 

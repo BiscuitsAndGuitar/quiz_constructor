@@ -11,6 +11,8 @@ from app.models import (
     ConditionOperator, CorrectTextAnswer, EarlyFinishRule, Form, GradingScale,
     Image, LibraryBlock, LibraryBlockTag, Question, QuestionChoice, QuestionType, Tag, User,
 )
+from app.models import Role
+from app.models.role import AUTHOR, PARTICIPANT
 from app.services import forms as forms_service
 from app.services.security import create_access_token
 
@@ -18,9 +20,9 @@ from app.services.security import create_access_token
 @pytest.fixture
 def users(db_session):
     result = []
-    for is_author in [True, True, False]:
+    for code in [AUTHOR, AUTHOR, PARTICIPANT]:
         user = User(email=f"stage3-{uuid4().hex}@example.com", password_hash="unused-in-forms-tests",
-                    name="Проверка форм", is_author=is_author)
+                    name="Проверка форм", role=db_session.scalars(select(Role).where(Role.code == code)).one())
         db_session.add(user)
         db_session.flush()
         result.append(user.id)
