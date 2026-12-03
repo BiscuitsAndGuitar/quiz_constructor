@@ -75,14 +75,12 @@ if ($LASTEXITCODE -ne 0) { throw 'Резервная копия не созда�
 8. С токеном участника/составителя запросы `/admin/...` возвращают 403, без токена — 401.
    Администратор по-прежнему не создаёт формы, не публикует и не проходит их.
 
-Тесты backend запускайте на отдельной базе с применёнными миграциями, задав её
-`DATABASE_URL` в окружении терминала (не сохраняйте пароль в репозитории):
+Тесты backend запускайте на отдельной базе через `TEST_DATABASE_URL`
+(настройка в разделе «Как проверить» ниже). Миграции применяются автоматически:
 
 ```powershell
 cd C:\Users\azatk\PycharmProjects\QUIZ_CONSTRUCTOR\backend
-.\.venv\Scripts\python -m alembic upgrade head
 .\.venv\Scripts\python -m pytest -q
-.\.venv\Scripts\python -m alembic check
 cd ..\frontend
 node --test
 npm run build
@@ -145,8 +143,8 @@ ORDER BY a.id;
 Успешные изменения и журнал сохраняются одной транзакцией. Ошибки и повторы
 без изменения данных записей не создают. Проверки запускаются командами
 `python -m pytest -q` из backend, `node --test` и `npm run build` из frontend.
-Для отдельной тестовой базы задайте `DATABASE_URL` в окружении и сначала выполните
-`alembic upgrade head`: переменная окружения имеет приоритет над `.env`.
+Тесты используют только `TEST_DATABASE_URL` из окружения или `backend/.env.test`.
+Миграции применяются автоматически до запуска тестов.
 
 ### Миграция ролей (10а): резервная копия и проверка
 
@@ -580,22 +578,69 @@ Python-окружение находится в `backend/.venv`, npm-завис�
 
 ## Как проверить
 
-HTTP-тестам нужны запущенный PostgreSQL, применённые миграции и `backend/.env`.
-Они используют подключение из `DATABASE_URL`, каждый тест работает во внешней
-транзакции с откатом; `commit()` сервиса завершает только SAVEPOINT. Тестовые
-пользователи не остаются в базе, существующие записи не меняются. Последовательность
-номеров пользователей может увеличиться — пропуски в id нормальны.
-Отдельная тестовая база не создаётся. Для токенов тесты используют свой секрет.
+Для pytest нужен запущенный PostgreSQL и **отдельная база с именем на `_test`**.
+Тесты берут адрес только из `TEST_DATABASE_URL`: сначала из окружения, иначе из
+`backend/.env.test`. Пустая переменная окружения тоже имеет приоритет и запрещает
+запуск. Рабочие `DATABASE_URL` в окружении и `backend/.env` не служат источником
+адреса тестов. До импорта приложения и любого подключения проверяется имя базы;
+без адреса или без суффикса `_test` pytest завершится с русским сообщением.
+
+Создайте пустую базу один раз (PostgreSQL 16, пользователь postgres):
 
 ```powershell
 cd C:\Users\azatk\PycharmProjects\QUIZ_CONSTRUCTOR\backend
+& 'C:\Program Files\PostgreSQL\16\bin\createdb.exe' -h localhost -p 5432 -U postgres quiz_constructor_test
+$env:TEST_DATABASE_URL = 'postgresql+psycopg://postgres:YOUR_PASSWORD@localhost:5432/quiz_constructor_test'
 .\.venv\Scripts\python -m pytest -q
 ```
 
-Без подключения к БД можно проверить функции безопасности, health и метаданные:
+Замените `YOUR_PASSWORD` своим паролем; специальные символы в URL нужно percent-encode.
+Вместо переменной PowerShell можно создать **локальный** `backend/.env.test`:
+
+```dotenv
+TEST_DATABASE_URL=postgresql+psycopg://postgres:YOUR_PASSWORD@localhost:5432/quiz_constructor_test
+```
+
+Этот файл уже исключён из Git. Не добавляйте эту строку в рабочий `.env`.
+Чтобы снова использовать файл после настройки окружения, выполните
+`Remove-Item Env:TEST_DATABASE_URL -ErrorAction SilentlyContinue`.
+Чтение `.env.test` использует уже установленный `python-dotenv`, без подстановки
+`${...}`; новых зависимостей нет. Настройка подходит и для pytest в PyCharm.
+
+Перед тестами pytest сам выполняет `alembic upgrade head` для проверенного адреса.
+Внутри процесса проверенный адрес передаётся приложению и Alembic через их
+существующую настройку `DATABASE_URL`; исходное рабочее значение заменяется.
+Окружение родительского терминала и файлы настроек не изменяются.
+Обычная команда Alembic вне pytest по-прежнему использует рабочий `DATABASE_URL`.
+Даже отдельные тесты чистых функций через pytest требуют настройки тестовой базы.
+
+Тестовая база должна содержать только схему и справочники, без ручных данных:
+часть проверок ожидает пустые таблицы. Автоматической очистки всей базы нет.
+Фикстура `db_session` открывает внешнюю транзакцию и откатывает её после теста;
+`commit()` сервиса завершает только SAVEPOINT. Номера последовательностей могут расти.
+Тесты используют собственный секрет JWT.
+
+Особые операции с данными и схемой:
+
+- `test_roles.py::test_migration_downgrade_admin_becomes_participant` временно удаляет
+  таблицу `roles`, меняет столбцы ролей пользователей, затем откатывает SAVEPOINT.
+- `test_admin_users.py::test_migration_and_dictionary` временно удаляет целиком
+  `admin_actions` и `admin_action_types`, а также флаги пользователей; после проверки
+  схема и данные восстанавливаются откатом SAVEPOINT.
+- `test_admin_content.py::test_migration_0005` временно удаляет два столбца блокировки
+  форм и восстанавливает состояние откатом SAVEPOINT; таблицы не удаляет.
+- `test_attempts.py::test_concurrent_finish_only_writes_once` делает настоящие коммиты
+  для проверки параллельных транзакций, затем удаляет только созданные им форму
+  (с каскадными зависимостями) и пользователя по ID в `finally`.
+- Остальные удаления через API/ORM работают с тестовыми объектами внутри `db_session`.
+  Безусловного `DELETE` всех строк, `TRUNCATE` и `drop_all` в тестах и фикстурах нет.
+
+Проверка отказа без подключения к рабочей базе (пароль здесь намеренно фиктивный):
 
 ```powershell
-.\.venv\Scripts\python -m pytest tests/test_security.py tests/test_health.py tests/test_models.py -q
+$env:TEST_DATABASE_URL = 'postgresql+psycopg://postgres:unused@localhost:5432/quiz_constructor'
+.\.venv\Scripts\python -m pytest -q
+# Затем верните адрес тестовой базы перед следующим запуском.
 ```
 
 Проверка фронтенда (тесты используют встроенный тестовый модуль Node.js):
