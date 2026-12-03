@@ -51,7 +51,7 @@ def test_migration_and_dictionary(db_session):
             migration['upgrade']()
             assert tuple(connection.execute(text('SELECT is_blocked,is_deleted FROM users WHERE id=:id'), {'id': uid}).one()) == (False, False)
             assert set(connection.scalars(text('SELECT code FROM admin_action_types'))) == codes
-            assert connection.scalar(text("SELECT count(*) FROM information_schema.columns WHERE table_name='forms' AND column_name IN ('is_blocked','block_reason')")) == 0
+            assert connection.scalar(text("SELECT count(*) FROM information_schema.columns WHERE table_name='forms' AND column_name IN ('is_blocked','block_reason')")) == 2
     finally:
         savepoint.rollback()
 

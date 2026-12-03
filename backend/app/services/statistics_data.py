@@ -61,3 +61,18 @@ def form_statistics(db, form, utc_offset_minutes=0):
     answers = [{'attempt_id': row.attempt_id, 'question_id': row.question_id, 'text': row.text_answer,
                 'score': row.score, 'option_ids': selected.get(row.id, [])} for row in rows]
     return build_statistics(data, attempts, answers, utc_offset_minutes)
+
+
+def logged_attempt_details(db, attempt, admin_id=None):
+    from app.services.admin_actions import record_action
+    try:
+        result = attempt_details(db, attempt)
+        if admin_id is not None:
+            form = db.get(Form, attempt.form_id)
+            record_action(db, admin_id, 'view_attempt_details', target_user_id=attempt.user_id,
+                          target_form_id=form.id, details=f'Форма «{form.title}», попытка №{attempt.id}')
+            db.commit()
+        return result
+    except Exception:
+        db.rollback()
+        raise

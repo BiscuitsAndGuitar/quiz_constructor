@@ -1,8 +1,7 @@
 # Конструктор опросов и тестов
 
-Этап 10б: сервер управления пользователями для администратора, блокировка,
-анонимизация, журнал действий и служебная команда создания администратора.
-Панель администратора и управление формами через `/admin` пока не реализованы.
+Этап 10в: сервер администратора для пользователей, форм, библиотеки, сводки и журнала.
+Панель администратора пока не реализована.
 API: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`,
 `POST /auth/change-password`, `GET /health`.
 Администратор: `GET/POST /admin/users`, `GET/DELETE /admin/users/{id}`,
@@ -14,14 +13,80 @@ API: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`,
 Прохождение: `GET /public/forms/{code}`, `POST /forms/{id}/attempts`,
 `POST /attempts/{id}/finish`, `GET /attempts/{id}/result`, `GET /my/attempts`.
 Статистика составителя: `GET /forms/{id}/attempts`, `GET /attempts/{id}/details`,
-`GET /forms/{id}/stats`. Все три запроса доступны только владельцу формы.
+`GET /forms/{id}/stats`. Все три запроса доступны владельцу формы и администратору.
 Документация — `/docs`, файлы — `/uploads`. Страницы участника: `/f/:code`,
 `/attempt/:id`, `/attempt/:id/result`, `/my/attempts`. Предпросмотр открывается
 без отдельного адреса, не создаёт попытку и не отправляет запросы API.
 
 ## Как запустить
 
-Для этапа 10б новых зависимостей нет; нужна миграция `0004`.
+Для этапа 10в новых зависимостей нет; нужна миграция `0005`.
+
+### Миграция блокировки форм (10в)
+
+Перед применением остановите backend и сделайте резервную копию. `0005` добавляет
+`forms.is_blocked` (NOT NULL, default false) и `forms.block_reason` (nullable text).
+Существующие формы остаются незаблокированными. Старые миграции не изменены.
+
+```powershell
+cd C:\Users\azatk\PycharmProjects\QUIZ_CONSTRUCTOR\backend
+$pgBin = 'C:\Program Files\PostgreSQL\16\bin'
+$backupPath = Join-Path $env:USERPROFILE ('Downloads\quiz_constructor_before_0005_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.dump')
+& "$pgBin\pg_dump.exe" -h localhost -p 5432 -U postgres -d quiz_constructor -Fc -f $backupPath
+if ($LASTEXITCODE -ne 0) { throw 'Резервная копия не создана' }
+.\.venv\Scripts\python -m alembic upgrade head
+.\.venv\Scripts\python -m alembic current
+& "$pgBin\psql.exe" -h localhost -p 5432 -U postgres -d quiz_constructor -c "SELECT id, is_blocked, block_reason FROM forms ORDER BY id;"
+.\.venv\Scripts\python -m uvicorn app.main:app --reload
+```
+
+Восстановление dump в отдельную базу описано в разделе миграции ролей ниже.
+Цикл отката проверяйте на отдельной тестовой базе: `alembic downgrade 0004`,
+затем `alembic upgrade head`. Откат `0005` удаляет только два поля формы,
+включая сохранённые причины блокировки; роли и журнал сохраняются.
+
+### Проверка через Swagger (10в)
+
+1. В `http://localhost:8000/docs` войдите администратором через `/auth/login`
+   и вставьте токен в Authorize. `GET /admin/forms` поддерживает поиск по названию
+   и коду, тип, публикацию, блокировку, автора и пагинацию (limit 1–200).
+2. На специально подготовленной опубликованной форме начните попытку участника
+   (и отдельную анонимную). Выполните `POST /admin/forms/{id}/block` с
+   `{"reason":"Проверка блокировки"}`. Публичная страница, старт и завершение
+   возвращают 403 «Форма недоступна», попытки остаются незавершёнными.
+   Готовый результат доступен. В `/my/forms` и `GET /forms/{id}` видны флаг и причина.
+   Повтор блокировки даёт 409; блокировка черновика — 409; пустая причина — 422.
+3. `POST /admin/forms/{id}/unblock` возвращает false и null; повтор успешен,
+   но не добавляет журнал. После разблокировки прохождение снова работает.
+4. `POST /admin/forms/{id}/transfer` с `{"author_id":N}` передаёт форму активному
+   составителю. Попытки и статистика сохраняются. Передача тому же автору не пишет журнал.
+   `POST /admin/forms/{id}/copy-for-author` создаёт отдельный незаблокированный черновик.
+5. Администратор читает форму, статистику, попытки, приватный блок библиотеки и
+   сохраняет черновик через обычный PUT. В журнал попадают сохранение черновика и
+   просмотр `/attempts/{id}/details`, но не чтение формы или статистики.
+6. `GET /admin/library`: проверьте поиск по названию, описанию, тегам, фильтры типа,
+   публичности и владельца. `/admin/library/{id}/make-private` делает блок приватным;
+   повтор не добавляет журнал. DELETE формы или блока проверяйте только на тестовых данных:
+   содержимое удаляется каскадом, пояснение остаётся в журнале.
+7. `GET /admin/summary`: роли считаются без удалённых пользователей, попытки за 7 суток
+   считаются по started_at. `GET /admin/actions`: фильтры action, admin_id, target_user_id,
+   target_form_id, limit/offset; сначала новые записи. Справочник — `/admin/action-types`.
+   Неизвестный action даёт 422. Изменять журнал через API нельзя.
+8. С токеном участника/составителя запросы `/admin/...` возвращают 403, без токена — 401.
+   Администратор по-прежнему не создаёт формы, не публикует и не проходит их.
+
+Тесты backend запускайте на отдельной базе с применёнными миграциями, задав её
+`DATABASE_URL` в окружении терминала (не сохраняйте пароль в репозитории):
+
+```powershell
+cd C:\Users\azatk\PycharmProjects\QUIZ_CONSTRUCTOR\backend
+.\.venv\Scripts\python -m alembic upgrade head
+.\.venv\Scripts\python -m pytest -q
+.\.venv\Scripts\python -m alembic check
+cd ..\frontend
+node --test
+npm run build
+```
 
 ### Миграция и создание администратора (10б)
 
@@ -46,8 +111,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Резервная копия не созда�
 
 Миграция `0004` добавляет `users.is_blocked`, `users.is_deleted` (false у существующих
 пользователей), `admin_action_types` с 15 кодами и `admin_actions` с индексом даты.
-Поля блокировки форм появятся на следующем этапе. Откат `alembic downgrade -1`
-удаляет журнал и флаги блокировки/удаления; анонимизированные данные он не восстанавливает.
+Откат самой `0004` удаляет журнал и флаги блокировки/удаления пользователей;
+анонимизированные данные он не восстанавливает.
 
 ### Проверка через Swagger (10б)
 
@@ -69,7 +134,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Резервная копия не созда�
 6. Удаляйте только специально созданного тестового пользователя: это необратимая
    анонимизация. Ответ содержит новое имя/email и оба флага true. Черновики и библиотека
    удалены; опубликованные формы, попытки и картинки сохранены. Повтор удаления — 409.
-7. Чтения журнала через API пока нет. Для проверки выполните в psql:
+7. Журнал доступен через `GET /admin/actions`. Также можно проверить его в psql:
 
 ```sql
 SELECT t.code, a.admin_id, a.target_user_id, a.details, a.created_at
@@ -380,7 +445,7 @@ cd C:\Users\azatk\PycharmProjects\QUIZ_CONSTRUCTOR\backend
 .\.venv\Scripts\python -m alembic upgrade head
 ```
 
-Четыре миграции создают 22 таблицы приложения, служебную `alembic_version`, четыре типа
+Пять миграций создают 22 таблицы приложения, служебную `alembic_version`, четыре типа
 вопросов, шесть операторов условий и три роли. Вторая миграция добавляет правила
 досрочного завершения и поля сообщений, третья переносит роли пользователей в справочник.
 Четвёртая добавляет флаги аккаунта и журнал с 15 видами действий администратора.
@@ -748,7 +813,7 @@ psql -h localhost -p 5432 -U postgres -d quiz_constructor -c 'SELECT * FROM ques
 psql -h localhost -p 5432 -U postgres -d quiz_constructor -c 'SELECT * FROM condition_operators;'
 ```
 
-Ожидаются 20 таблиц вместе с `alembic_version`, 4 строки типов и 6 строк операторов.
+Ожидаются 23 таблицы вместе с `alembic_version`, 4 строки типов и 6 строк операторов.
 Проверка отката только второй миграции из папки `backend`:
 
 ```powershell

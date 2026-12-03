@@ -7,14 +7,14 @@ from app.schemas.forms import FormSettings
 from app.services import forms as forms_service
 
 
-def create_copy_header(db, source):
+def create_copy_header(db, source, author_id=None):
     settings = {field: getattr(source, field) for field in FormSettings.model_fields}
     settings["title"] = source.title[:255 - len(" (копия)")] + " (копия)"
     while True:
         try:
             # При редком совпадении кода откатываем только попытку вставки заголовка.
             with db.begin_nested():
-                copied = Form(author_id=source.author_id, is_test=source.is_test,
+                copied = Form(author_id=source.author_id if author_id is None else author_id, is_test=source.is_test,
                               public_code=forms_service.generate_public_code(),
                               is_published=False, published_at=None, **settings)
                 db.add(copied)
@@ -86,10 +86,10 @@ def copy_conditions(db, block_ids, question_ids, choice_ids):
                          choice_id=choice_ids[condition.choice_id] if condition.choice_id is not None else None))
 
 
-def copy_form(db, source):
+def copy_form(db, source, *, author_id=None, commit=True):
     try:
         db.refresh(source, with_for_update=True)
-        copied = create_copy_header(db, source)
+        copied = create_copy_header(db, source, author_id)
         block_ids, question_ids, choice_ids = copy_questions(db, source.id, copied.id)
         copy_conditions(db, block_ids, question_ids, choice_ids)
         for grade in db.scalars(select(GradingScale).where(GradingScale.form_id == source.id)
@@ -97,7 +97,8 @@ def copy_form(db, source):
             db.add(GradingScale(form_id=copied.id, min_percent=grade.min_percent, grade=grade.grade, message=grade.message))
         db.flush()
         result = {"id": copied.id, "title": copied.title, "is_published": False, "public_code": copied.public_code}
-        db.commit()
+        if commit:
+            db.commit()
         return result
     except Exception:
         db.rollback()

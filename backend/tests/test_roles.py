@@ -54,12 +54,10 @@ def test_admin_login_and_me(client, administrator):
 def test_admin_cannot_use_author_endpoints(client, administrator):
     for method, path, body in [
         ('POST', '/forms', {'title': 'Запрещено', 'is_test': False}),
-        ('GET', '/my/forms', None), ('GET', '/forms/1', None),
-        ('PUT', '/forms/1', {'title': 'Запрещено', 'blocks': []}),
+        ('GET', '/my/forms', None),
         ('DELETE', '/forms/1', None), ('POST', '/forms/1/publish', None),
-        ('POST', '/forms/1/copy', None), ('GET', '/forms/1/stats', None),
-        ('GET', '/forms/1/attempts', None), ('GET', '/attempts/1/details', None),
-        ('GET', '/library/blocks', None), ('GET', '/library/blocks/1', None),
+        ('POST', '/forms/1/copy', None),
+        ('GET', '/library/blocks', None),
         ('GET', '/library/tags', None), ('POST', '/library/blocks', {}),
         ('PUT', '/library/blocks/1', {'title': 'Запрещено'}), ('DELETE', '/library/blocks/1', None),
         ('POST', '/images', None),

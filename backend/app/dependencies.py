@@ -53,13 +53,29 @@ def require_participant(user: User = Depends(get_current_user)) -> User:
     return user
 
 
-def get_owned_form(id: int, user: User = Depends(require_author), db: Session = Depends(get_db)) -> Form:
+def require_form_reader(user: User = Depends(get_current_user)) -> User:
+    if user.role.code not in {AUTHOR, ADMIN}:
+        raise HTTPException(status_code=403, detail="Доступ только для составителя")
+    return user
+
+
+def get_visible_form(id: int, user: User = Depends(require_form_reader), db: Session = Depends(get_db)) -> Form:
     form = db.get(Form, id) if 1 <= id <= 2147483647 else None
     if form is None:
         raise HTTPException(status_code=404, detail="Форма не найдена")
-    if form.author_id != user.id:
+    if user.role.code != ADMIN and form.author_id != user.id:
         raise HTTPException(status_code=403, detail="Нет доступа к чужой форме")
     return form
+
+
+def get_editable_form(form: Form = Depends(get_visible_form)) -> Form:
+    if form.is_published:
+        raise HTTPException(status_code=409, detail="Опубликованную форму нельзя редактировать")
+    return form
+
+
+def get_owned_form(id: int, user: User = Depends(require_author), db: Session = Depends(get_db)) -> Form:
+    return get_visible_form(id, user, db)
 
 
 def optional_user(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
@@ -69,30 +85,31 @@ def optional_user(request: Request, credentials: HTTPAuthorizationCredentials | 
     return get_current_user(credentials, db)
 
 
-def get_library_block(id: int, user: User = Depends(require_author), db: Session = Depends(get_db)) -> LibraryBlock:
+def get_library_block(id: int, user: User = Depends(require_form_reader), db: Session = Depends(get_db)) -> LibraryBlock:
     item = db.get(LibraryBlock, id) if 1 <= id <= 2147483647 else None
     if item is None:
         raise HTTPException(status_code=404, detail="Блок библиотеки не найден")
     return item
 
 
-def get_visible_library_block(item: LibraryBlock = Depends(get_library_block), user: User = Depends(require_author)) -> LibraryBlock:
-    if item.owner_id != user.id and not item.is_public:
+def get_visible_library_block(item: LibraryBlock = Depends(get_library_block), user: User = Depends(require_form_reader)) -> LibraryBlock:
+    if user.role.code != ADMIN and item.owner_id != user.id and not item.is_public:
         raise HTTPException(status_code=403, detail="Нет доступа к приватному блоку")
     return item
 
 
-def get_owned_library_block(item: LibraryBlock = Depends(get_library_block), user: User = Depends(require_author)) -> LibraryBlock:
+def get_owned_library_block(id: int, user: User = Depends(require_author), db: Session = Depends(get_db)) -> LibraryBlock:
+    item = get_library_block(id, user, db)
     if item.owner_id != user.id:
         raise HTTPException(status_code=403, detail="Нет доступа к чужому блоку")
     return item
 
 
-def get_author_attempt(id: int, user: User = Depends(require_author), db: Session = Depends(get_db)) -> Attempt:
+def get_author_attempt(id: int, user: User = Depends(require_form_reader), db: Session = Depends(get_db)) -> Attempt:
     attempt = db.get(Attempt, id) if 1 <= id <= 2147483647 else None
     if attempt is None:
         raise HTTPException(status_code=404, detail="Попытка не найдена")
-    get_owned_form(attempt.form_id, user, db)
+    get_visible_form(attempt.form_id, user, db)
     return attempt
 
 

@@ -146,6 +146,8 @@ class FormCreated(BaseModel):
 
 
 class FormResponse(FormSettings):
+    is_blocked: bool
+    block_reason: str | None
     id: int
     is_test: bool
     is_published: bool
@@ -155,6 +157,8 @@ class FormResponse(FormSettings):
 
 
 class FormListItem(BaseModel):
+    is_blocked: bool
+    block_reason: str | None
     id: int
     is_test: bool
     title: str

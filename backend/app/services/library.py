@@ -179,10 +179,12 @@ def update_library_block(db, item, data):
         raise
 
 
-def delete_library_block(db, item):
+def delete_library_block(db, item, *, commit=True):
     try:
         db.delete(item)
-        db.commit()
+        db.flush()
+        if commit:
+            db.commit()
     except Exception:
         db.rollback()
         raise

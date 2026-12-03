@@ -74,6 +74,8 @@ class Form(Base):
         default=False,
         server_default=false(),
     )
+    is_blocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    block_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     completion_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime,

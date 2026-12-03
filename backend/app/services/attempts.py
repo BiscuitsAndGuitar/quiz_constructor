@@ -26,6 +26,7 @@ def public_form(db, code, user):
     form = db.scalar(select(Form).where(Form.public_code == code, Form.is_published.is_(True)))
     if form is None:
         raise AttemptError(404, "Форма не найдена или не опубликована")
+    check_form_available(form)
     used = attempts_used(db, form.id, user.id) if user is not None and form.max_attempts is not None else None
     return {"id": form.id, "is_test": form.is_test, "title": form.title, "description": form.description,
             "requires_login": form.requires_login, "time_limit_minutes": form.time_limit_minutes,
@@ -41,6 +42,7 @@ def start_attempt(db, form_id, user):
             raise AttemptError(404, "Форма не найдена или не опубликована")
         if form.requires_login and user is None:
             raise AttemptError(401, "Для прохождения формы войдите в аккаунт")
+        check_form_available(form)
         if user is not None and form.max_attempts is not None and attempts_used(db, form.id, user.id) >= form.max_attempts:
             raise AttemptError(409, "Лимит попыток исчерпан")
         attempt = Attempt(form_id=form.id, user_id=user.id if user else None,
@@ -95,9 +97,10 @@ def validate_visible_answers(questions, answers):
 def finish_attempt(db, attempt, submitted):
     try:
         # Строка уже заблокирована зависимостью owned_attempt до проверки владельца.
+        form = db.get(Form, attempt.form_id)
+        check_form_available(form)
         if attempt.finished_at is not None:
             raise AttemptError(409, "Попытка уже завершена")
-        form = db.get(Form, attempt.form_id)
         finished_at = now_utc()
         if form.is_test and form.time_limit_minutes and finished_at > attempt.started_at + timedelta(minutes=form.time_limit_minutes) + TIME_GRACE:
             raise AttemptError(409, "Время прохождения истекло")
@@ -138,3 +141,8 @@ def finish_attempt(db, attempt, submitted):
     except Exception:
         db.rollback()
         raise
+
+
+def check_form_available(form):
+    if form.is_blocked:
+        raise AttemptError(403, "Форма недоступна")

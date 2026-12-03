@@ -98,7 +98,7 @@ def test_list_only_own_newest_first(client, db_session, users):
     data = response.json()
     assert [item["id"] for item in data] == [second["id"], first["id"]]
     assert set(data[0]) == {"id", "is_test", "title", "is_published", "requires_login", "public_code",
-                            "attempts_count", "created_at", "published_at"}
+                            "attempts_count", "created_at", "published_at", "is_blocked", "block_reason"}
     assert [item["attempts_count"] for item in data] == [0, 1]
     assert data[0]["created_at"] and data[0]["published_at"] is None
 

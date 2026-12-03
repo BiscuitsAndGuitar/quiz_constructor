@@ -6,10 +6,11 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Attempt, Block, Form, GradingScale
+from app.models import Attempt, Block, Form, GradingScale, User
 from app.schemas.forms import FormSave, FormSettings
 from app.services.form_validation import InvalidFormError
 from app.services.form_validation import publication_problems
+from app.services.admin_actions import record_action
 from app.services.block_storage import read_blocks, validate_blocks, write_blocks
 
 
@@ -56,7 +57,7 @@ def list_forms(db: Session, author_id: int) -> list[dict]:
     return [
         {"id": form.id, "is_test": form.is_test, "title": form.title,
          "is_published": form.is_published, "requires_login": form.requires_login,
-         "public_code": form.public_code, "attempts_count": count,
+         "public_code": form.public_code, "attempts_count": count, "is_blocked": form.is_blocked, "block_reason": form.block_reason,
          "created_at": form.created_at, "published_at": form.published_at}
         for form, count in rows
     ]
@@ -93,7 +94,7 @@ def build_form_response(db: Session, form: Form) -> dict:
     result = {field: getattr(form, field) for field in FormSettings.model_fields}
     result.update({
         "id": form.id, "is_test": form.is_test, "is_published": form.is_published,
-        "public_code": form.public_code,
+        "public_code": form.public_code, "is_blocked": form.is_blocked, "block_reason": form.block_reason,
         "blocks": read_blocks(db, blocks, form.is_test),
     })
     if form.is_test:
@@ -104,7 +105,7 @@ def build_form_response(db: Session, form: Form) -> dict:
     return result
 
 
-def save_form(db: Session, form: Form, data: FormSave) -> dict:
+def save_form(db: Session, form: Form, data: FormSave, admin_id=None) -> dict:
     try:
         # Два сохранения одной формы выполняются по очереди и не смешивают блоки.
         db.refresh(form, with_for_update=True)
@@ -122,6 +123,9 @@ def save_form(db: Session, form: Form, data: FormSave) -> dict:
                                     grade=row.grade, message=row.message))
         db.flush()
         result = build_form_response(db, form)
+        if admin_id is not None:
+            record_action(db, admin_id, "edit_draft_form", target_form_id=form.id,
+                          details=f"Форма «{form.title}», автор: {db.get(User, form.author_id).email}")
         db.commit()
         return result
     except Exception:
@@ -130,10 +134,12 @@ def save_form(db: Session, form: Form, data: FormSave) -> dict:
         raise
 
 
-def delete_form(db: Session, form: Form) -> None:
+def delete_form(db: Session, form: Form, *, commit=True) -> None:
     try:
         db.delete(form)
-        db.commit()
+        db.flush()
+        if commit:
+            db.commit()
     except Exception:
         db.rollback()
         raise
