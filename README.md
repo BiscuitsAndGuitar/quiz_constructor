@@ -1,9 +1,13 @@
 # Конструктор опросов и тестов
 
-Этап 10а: справочник `roles` и ссылка `users.role_id` вместо поля `users.is_author`.
-В API `is_author` и `is_admin` вычисляются по роли. Панель и команда создания
-администратора пока не реализованы.
-API: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `GET /health`.
+Этап 10б: сервер управления пользователями для администратора, блокировка,
+анонимизация, журнал действий и служебная команда создания администратора.
+Панель администратора и управление формами через `/admin` пока не реализованы.
+API: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`,
+`POST /auth/change-password`, `GET /health`.
+Администратор: `GET/POST /admin/users`, `GET/DELETE /admin/users/{id}`,
+`POST /admin/users/{id}/block`, `POST /admin/users/{id}/unblock`,
+`PUT /admin/users/{id}/role`, `PUT /admin/users/{id}/password`.
 Формы: `GET /my/forms`, `POST /forms`, `GET /forms/{id}`, `PUT /forms/{id}`, `DELETE /forms/{id}`.
 Публикация: `POST /forms/{id}/publish`. Копия: `POST /forms/{id}/copy`.
 Картинки: `POST /images` (multipart/form-data, поле `file`, только составитель).
@@ -17,7 +21,67 @@ API: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `GET /health`.
 
 ## Как запустить
 
-Для этапа 10а новых зависимостей нет; нужна миграция `0003`.
+Для этапа 10б новых зависимостей нет; нужна миграция `0004`.
+
+### Миграция и создание администратора (10б)
+
+Перед миграцией остановите backend и сделайте копию базы, как в разделе про роли.
+Путь к утилитам ниже рассчитан на PostgreSQL 16; пароль вводится по запросу утилиты.
+
+```powershell
+cd C:\Users\azatk\PycharmProjects\QUIZ_CONSTRUCTOR\backend
+$pgBin = 'C:\Program Files\PostgreSQL\16\bin'
+$backupPath = Join-Path $env:USERPROFILE ('Downloads\quiz_constructor_before_admin_users_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.dump')
+& "$pgBin\pg_dump.exe" -h localhost -p 5432 -U postgres -d quiz_constructor -Fc -f $backupPath
+if ($LASTEXITCODE -ne 0) { throw 'Резервная копия не создана' }
+.\.venv\Scripts\python -m alembic upgrade head
+.\.venv\Scripts\python -m app.cli create_admin
+```
+
+Команда спрашивает email, имя и пароль дважды (скрытый ввод). Правила пароля те же,
+что при регистрации. Занятый email, несовпадение паролей и неверные данные дают
+ненулевой код выхода. Команда не пишет в журнал. Настоящего администратора создайте
+сами; тесты создают только временных пользователей. Способ восстановления dump
+в отдельную базу описан ниже в разделе про роли.
+
+Миграция `0004` добавляет `users.is_blocked`, `users.is_deleted` (false у существующих
+пользователей), `admin_action_types` с 15 кодами и `admin_actions` с индексом даты.
+Поля блокировки форм появятся на следующем этапе. Откат `alembic downgrade -1`
+удаляет журнал и флаги блокировки/удаления; анонимизированные данные он не восстанавливает.
+
+### Проверка через Swagger (10б)
+
+1. Запустите backend, откройте `http://localhost:8000/docs`, войдите созданным
+   администратором через `/auth/login`, вставьте `access_token` в Authorize.
+2. Создайте подставного участника через `POST /admin/users` с полями `email`, `name`,
+   `password`, `role: "participant"`. Проверьте `GET /admin/users`: поиск, роль,
+   `is_blocked`, `include_deleted`, `limit` (1–200, по умолчанию 50), `offset` и `total`.
+   Запрос с `%` или `_` ищет именно эти символы. Детали доступны через `GET /admin/users/{id}`.
+3. Получите токен участника, заблокируйте его администратором. Верный пароль при входе
+   даёт 403, неверный — 401. Старый токен даёт 401, в том числе на публичной форме.
+   После разблокировки старый токен снова работает. Повтор действий не добавляет журнал.
+4. Смените роль участника на `author` и обратно, сбросьте пароль через `/password`
+   с `new_password`. Смена роли администратора и перевод составителя с формами в участники
+   дают 409; назначение admin через `/role` — 422. Самоблокировка и самоудаление — 409.
+5. Любой пользователь может сменить свой пароль через `/auth/change-password`
+   (`old_password`, `new_password`): успех 204, неверный текущий/новый пароль 422,
+   прежний токен продолжает работать. Пароли не попадают в журнал.
+6. Удаляйте только специально созданного тестового пользователя: это необратимая
+   анонимизация. Ответ содержит новое имя/email и оба флага true. Черновики и библиотека
+   удалены; опубликованные формы, попытки и картинки сохранены. Повтор удаления — 409.
+7. Чтения журнала через API пока нет. Для проверки выполните в psql:
+
+```sql
+SELECT t.code, a.admin_id, a.target_user_id, a.details, a.created_at
+FROM admin_actions a JOIN admin_action_types t ON t.id = a.action_type_id
+ORDER BY a.id;
+```
+
+Успешные изменения и журнал сохраняются одной транзакцией. Ошибки и повторы
+без изменения данных записей не создают. Проверки запускаются командами
+`python -m pytest -q` из backend, `node --test` и `npm run build` из frontend.
+Для отдельной тестовой базы задайте `DATABASE_URL` в окружении и сначала выполните
+`alembic upgrade head`: переменная окружения имеет приоритет над `.env`.
 
 ### Миграция ролей (10а): резервная копия и проверка
 
@@ -316,9 +380,10 @@ cd C:\Users\azatk\PycharmProjects\QUIZ_CONSTRUCTOR\backend
 .\.venv\Scripts\python -m alembic upgrade head
 ```
 
-Три миграции создают 20 таблиц приложения, служебную `alembic_version`, четыре типа
+Четыре миграции создают 22 таблицы приложения, служебную `alembic_version`, четыре типа
 вопросов, шесть операторов условий и три роли. Вторая миграция добавляет правила
 досрочного завершения и поля сообщений, третья переносит роли пользователей в справочник.
+Четвёртая добавляет флаги аккаунта и журнал с 15 видами действий администратора.
 
 ### 3. Запуск backend
 

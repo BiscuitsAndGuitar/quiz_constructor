@@ -4,7 +4,7 @@ from jwt import InvalidTokenError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.role import AUTHOR, PARTICIPANT
+from app.models.role import AUTHOR, PARTICIPANT, ADMIN
 from app.models import Form, User, Attempt, LibraryBlock
 from sqlalchemy import select
 import secrets
@@ -27,9 +27,17 @@ def get_current_user(
         user_id = decode_access_token(credentials.credentials)
     except InvalidTokenError:
         raise unauthorized from None
-    user = db.get(User, user_id)
+    user = db.get(User, user_id, populate_existing=True)
     if user is None:
         raise unauthorized
+    if user.is_blocked or user.is_deleted:
+        raise HTTPException(status_code=401, detail="Аккаунт заблокирован")
+    return user
+
+
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    if user.role.code != ADMIN:
+        raise HTTPException(status_code=403, detail="Доступ только для администратора")
     return user
 
 

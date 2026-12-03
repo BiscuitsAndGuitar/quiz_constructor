@@ -6,11 +6,10 @@ from pydantic_core import PydanticCustomError
 from app.services.security import validate_password
 
 
-class RegisterRequest(BaseModel):
+class RegistrationData(BaseModel):
     email: EmailStr
     password: str
     name: str
-    is_author: StrictBool
 
     @field_validator("email", mode="before")
     @classmethod
@@ -39,6 +38,23 @@ class RegisterRequest(BaseModel):
         if not 1 <= len(value) <= 100:
             raise PydanticCustomError("auth", "Имя должно содержать от 1 до 100 символов")
         return value
+
+
+class RegisterRequest(RegistrationData):
+    is_author: StrictBool
+
+
+class NewPasswordRequest(BaseModel):
+    new_password: str
+
+    @field_validator('new_password')
+    @classmethod
+    def check_password(cls, value):
+        return RegistrationData.check_password(value)
+
+
+class ChangePasswordRequest(NewPasswordRequest):
+    old_password: str
 
 
 class LoginRequest(BaseModel):

@@ -14,6 +14,9 @@ from app.config import settings
 from app.routers.images import router as images_router
 from app.routers.library import router as library_router
 
+from app.routers.admin_users import router as admin_users_router
+from app.services.admin_users import AdminUserError
+
 app = FastAPI(title="Конструктор опросов и тестов")
 app.include_router(auth_router)
 app.include_router(forms_router)
@@ -22,6 +25,12 @@ app.include_router(attempts_router)
 app.include_router(statistics_router)
 app.include_router(images_router)
 app.include_router(library_router)
+app.include_router(admin_users_router)
+
+
+@app.exception_handler(AdminUserError)
+async def admin_user_error_handler(request, error):
+    return JSONResponse(status_code=error.status, content={'detail': error.detail})
 
 
 @app.exception_handler(AttemptError)
@@ -42,6 +51,9 @@ async def validation_error_handler(request, error: RequestValidationError):
     else:
         detail = {
             "email": "Укажите корректный email",
+            "new_password": "Укажите новый пароль",
+            "old_password": "Укажите текущий пароль",
+            "role": "Укажите допустимую роль",
             "password": "Укажите пароль",
             "name": "Имя должно содержать от 1 до 100 символов",
             "is_author": "Выберите роль: составитель или участник",
@@ -79,6 +91,8 @@ async def validation_error_handler(request, error: RequestValidationError):
             "limit": "limit должен быть целым числом от 1 до 100",
             "offset": "offset должен быть целым неотрицательным числом",
         }.get(field, "Неверные данные запроса")
+    if request.url.path == "/admin/users" and field == "limit":
+        detail = "limit должен быть целым числом от 1 до 200"
     if "answers" in location:
         detail = "Ответы должны содержать целый question_id, список целых option_ids или строку text"
     if "questions" in location and field in {"points", "allow_partial_scoring", "is_correct", "correct_text_answers"}:

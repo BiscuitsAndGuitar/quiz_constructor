@@ -12,9 +12,9 @@
 
 | Файл | Что внутри |
 |---|---|
-| `docs/database_schema.md` | 20 таблиц, поля, типы, правила, подсчёт баллов |
+| `docs/database_schema.md` | 22 таблицы, поля, типы, правила, подсчёт баллов |
 | `docs/er_diagram.png` | ER-диаграмма |
-| `docs/api_description.md` | 25 запросов API, примеры JSON, правила показа вопросов, режимы прохождения |
+| `docs/api_description.md` | 46 запросов API (в том числе раздел «Администратор»), примеры JSON, правила показа вопросов, режимы прохождения |
 | `docs/ui_pages_description.md` | Страницы интерфейса и их содержимое |
 
 Правила работы с документами:
@@ -38,6 +38,7 @@ backend/
   app/
     main.py          # создание приложения, подключение роутеров
     config.py        # настройки из .env
+    cli.py           # служебные команды (создание администратора)
     database.py      # подключение к БД и сессия
     models/          # модели SQLAlchemy
     schemas/         # схемы Pydantic (запросы и ответы)
@@ -81,11 +82,20 @@ AGENTS.md
 
 Полные описания в `docs/`. Здесь то, что нельзя нарушать.
 
-**Пользователи и роли.** Роль хранится в `users.role_id` (справочник `roles`: `participant`, `author`, `admin`). Участник или составитель выбирается при регистрации и дальше не меняется; администратором регистрацией стать нельзя, он создаётся служебной командой. В JSON API остаются булевы поля `is_author` и `is_admin`, которые сервер вычисляет по роли (в базе поля `is_author` нет). Составитель создаёт и редактирует формы, но не проходит чужие. Участник только проходит. Администратор не создаёт формы и не проходит их, он модерирует и управляет пользователями.
+**Пользователи и роли.** Роль хранится в `users.role_id` (справочник `roles`: `participant`, `author`, `admin`). Участник или составитель выбирается при регистрации; позже роль между ними меняет только администратор; администратором регистрацией стать нельзя, он создаётся служебной командой. В JSON API остаются булевы поля `is_author` и `is_admin`, которые сервер вычисляет по роли (в базе поля `is_author` нет). Составитель создаёт и редактирует формы, но не проходит чужие. Участник только проходит. Администратор не создаёт формы и не проходит их, он модерирует и управляет пользователями (подробности в блоке «Администратор» ниже).
 
-**Булевы поля вместо строк:** `is_test`, `is_published`, `requires_login`, `take_by_blocks`, `allow_free_navigation`, `shuffle_questions`, `shuffle_answer_options`, `show_correct_answers`, `show_results_by_block`, `is_answer_required`, `allow_partial_scoring`, `match_all`, `is_correct`, `is_public`. Поля `status`, `role`, `type`, `access` в формах **не используются**.
+**Булевы поля вместо строк:** `is_test`, `is_published`, `requires_login`, `take_by_blocks`, `allow_free_navigation`, `shuffle_questions`, `shuffle_answer_options`, `show_correct_answers`, `show_results_by_block`, `is_answer_required`, `allow_partial_scoring`, `match_all`, `is_correct`, `is_public`, `is_blocked` (у пользователей и форм), `is_deleted`. Поля `status`, `role`, `type`, `access` в формах **не используются**.
 
-**Справочники.** Роли (`roles`: `participant`, `author`, `admin`), типы вопросов (`question_types`: `single`, `multiple`, `text`, `info`) и операторы условий (`condition_operators`: `chosen`, `not_chosen`, `equals`, `contains`, `answered`, `not_answered`) лежат в таблицах и заполняются в миграции. В JSON API передаются текстовые коды, сервер сопоставляет их с номерами.
+**Справочники.** Роли (`roles`: `participant`, `author`, `admin`), виды действий администратора (`admin_action_types`), типы вопросов (`question_types`: `single`, `multiple`, `text`, `info`) и операторы условий (`condition_operators`: `chosen`, `not_chosen`, `equals`, `contains`, `answered`, `not_answered`) лежат в таблицах и заполняются в миграции. В JSON API передаются текстовые коды, сервер сопоставляет их с номерами.
+
+**Администратор** (запросы `/admin/...`, проверка `is_admin` отдельной зависимостью `require_admin`). Модератор и управляющий аккаунтами, универсального редактора таблиц нет.
+- Создаётся только служебной командой `python -m app.cli create_admin` или другим администратором (`POST /admin/users`).
+- Блокировка пользователя (`users.is_blocked`): вход 403 «Аккаунт заблокирован», прежний токен при каждом запросе даёт 401; данные не меняются.
+- «Удаление» пользователя это анонимизация: строка остаётся, имя «Удалённый пользователь», email `deleted-ID@deleted.invalid`, пароль недействителен, `is_deleted` и `is_blocked` равны true; черновики и блоки библиотеки удаляются, опубликованные формы и попытки остаются.
+- Блокировка формы (`forms.is_blocked`, `block_reason`): только опубликованных; участники получают 403 «Форма недоступна» по ссылке, при старте и завершении попытки.
+- Администратор смотрит любую форму, её статистику, прохождения и блоки библиотеки, может сохранять чужой черновик (`PUT /forms/{id}`); опубликованную форму не правит никто: для неё передача составителю и копия для составителя.
+- Нельзя заблокировать или удалить себя и последнего незаблокированного администратора; составителя с формами нельзя перевести в участники; роль администратора меняется только созданием нового администратора.
+- Каждое изменяющее действие и просмотр ответов отдельного участника пишутся в `admin_actions`; журнал через API только читается. Пароль в журнал не попадает.
 
 **Формы и доступ.**
 - Форма открывается по ссылке со случайным `public_code`.
@@ -126,9 +136,9 @@ AGENTS.md
 
 **Картинки.** Одна на вопрос (`questions.image_id`), загрузка отдельным запросом `POST /images`, допустимы jpeg, png, webp, gif до 5 МБ, имя файла на сервере случайное.
 
-## 8. Названия таблиц (20)
+## 8. Названия таблиц (22)
 
-`users`, `roles`, `forms`, `blocks`, `questions`, `question_types`, `question_choices`, `correct_text_answers`, `images`, `grading_scale`, `condition_groups`, `conditions`, `condition_operators`, `attempts`, `attempt_answers`, `attempt_answer_choices`, `library_blocks`, `tags`, `library_block_tags`, `early_finish_rules`.
+`users`, `roles`, `forms`, `blocks`, `questions`, `question_types`, `question_choices`, `correct_text_answers`, `images`, `grading_scale`, `condition_groups`, `conditions`, `condition_operators`, `attempts`, `attempt_answers`, `attempt_answer_choices`, `library_blocks`, `tags`, `library_block_tags`, `early_finish_rules`, `admin_action_types`, `admin_actions`.
 
 **Старые названия не использовать:** `options`, `answers`, `answer_options`, `grade_scale`, `accepted_answers`, `show_by_blocks`, `show_block_results`, `shuffle_options`, `is_required`, `is_partial_scoring`, `text_value`, `logic`, `scoring_mode`, `users.is_author` (как поле базы).
 
