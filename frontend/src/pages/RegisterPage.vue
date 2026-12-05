@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
 import { passwordError } from '../utils/password.js'
+import { afterLoginPath } from '../utils/access.js'
 import { safeRedirect } from '../utils/attempt.js'
 
 const auth = useAuthStore()
@@ -29,7 +30,7 @@ async function submit() {
   submitting.value = true
   try {
     await auth.register({ name, email, password: form.password, is_author: form.is_author })
-    await router.replace(safeRedirect(route.query.redirect) || auth.homePath)
+    await router.replace(afterLoginPath(auth.user, route.query.redirect))
   } catch (error) {
     if (error.status === 409 || (error.status === 422 && error.message.includes('email'))) errors.value.email = error.message
     else if (error.status === 422 && error.message.startsWith('Пароль')) errors.value.password = error.message
@@ -78,7 +79,7 @@ async function submit() {
             <span>Я участник <small>Прохожу опросы и тесты</small></span>
           </label>
         </div>
-        <p class="hint">Роль нельзя изменить</p>
+        <p class="hint">Роль меняет только администратор</p>
         <p v-if="errors.is_author" class="error" role="alert">{{ errors.is_author }}</p>
       </fieldset>
       <p v-if="generalError" class="error" role="alert">{{ generalError }}</p>

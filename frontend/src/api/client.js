@@ -1,4 +1,8 @@
-export const baseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '')
+import { isBlockedAccount } from '../utils/access.js'
+let blockedHandler = null
+export function setBlockedHandler(handler) { blockedHandler = handler }
+
+export const baseUrl = (import.meta.env?.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '')
 
 export async function request(path, { method = 'GET', body, token, headers: extraHeaders = {} } = {}) {
   const headers = { ...extraHeaders }
@@ -20,6 +24,10 @@ export async function request(path, { method = 'GET', body, token, headers: extr
     error.detail = data?.detail
     error.problems = data?.problems
     error.missing_question_ids = data?.missing_question_ids
+    if (token && error.status === 401 && isBlockedAccount(error)) {
+      error.handled = true
+      blockedHandler?.(token)
+    }
     throw error
   }
   return data

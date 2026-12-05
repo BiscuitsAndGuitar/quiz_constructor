@@ -6,7 +6,7 @@ async function formsRequest(path, options = {}) {
   try {
     return await request(path, { ...options, token: auth.token })
   } catch (error) {
-    if (error.status === 401) auth.logout()
+    if (error.status === 401 && !error.handled) auth.logout()
     throw error
   }
 }

@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { restoreSession } from '../utils/session.js'
+import { homePath as roleHomePath, blockedAccountMessage } from '../utils/access.js'
 import * as authApi from '../api/auth.js'
 
 const storageKey = 'quiz_access_token'
@@ -11,7 +12,8 @@ export const useAuthStore = defineStore('auth', () => {
   const initialized = ref(false)
   const initializationError = ref('')
   const logoutRequested = ref(false)
-  const homePath = computed(() => user.value?.is_author ? '/my/forms' : '/my/attempts')
+  const blockedMessage = ref('')
+  const homePath = computed(() => roleHomePath(user.value))
   let initialization = null
 
   function saveToken(value) {
@@ -25,15 +27,22 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function logout() {
+    blockedMessage.value = ''
     saveToken('')
     user.value = null
     initializationError.value = ''
+  }
+
+  function blockSession() {
+    logout()
+    blockedMessage.value = blockedAccountMessage
   }
 
   async function login(data) {
     const result = await authApi.login(data)
     saveToken(result.access_token)
     user.value = result.user
+    blockedMessage.value = ''
     initializationError.value = ''
     initialized.value = true
   }
@@ -50,7 +59,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function loadUser() {
     const result = await restoreSession(token.value, authApi.getMe)
-    if (result.expired) logout()
+    if (result.blocked) blockSession()
+    else if (result.expired) logout()
     else {
       user.value = result.user
       initializationError.value = result.error
@@ -72,5 +82,5 @@ export const useAuthStore = defineStore('auth', () => {
     return initialization
   }
 
-  return { user, token, initialized, initializationError, logoutRequested, homePath, login, register, logout, initialize, loadUser }
+  return { user, token, blockedMessage, blockSession, initialized, initializationError, logoutRequested, homePath, login, register, logout, initialize, loadUser }
 })

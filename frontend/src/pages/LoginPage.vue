@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
+import { afterLoginPath, isBlockedAccount, blockedAccountMessage } from '../utils/access.js'
 import { safeRedirect } from '../utils/attempt.js'
 
 const auth = useAuthStore()
@@ -18,9 +19,9 @@ async function submit() {
   submitting.value = true
   try {
     await auth.login({ email: email.value.trim().toLowerCase(), password: password.value })
-    await router.replace(safeRedirect(route.query.redirect) || auth.homePath)
+    await router.replace(afterLoginPath(auth.user, route.query.redirect))
   } catch (error) {
-    errorMessage.value = error.message
+    errorMessage.value = isBlockedAccount(error) ? blockedAccountMessage : error.message
   } finally {
     submitting.value = false
   }
@@ -38,7 +39,7 @@ async function submit() {
       <div class="field">
         <label for="password">Пароль</label>
         <input id="password" v-model="password" type="password" autocomplete="current-password" aria-describedby="login-error">
-        <p v-if="errorMessage" id="login-error" class="error" role="alert">{{ errorMessage }}</p>
+        <p v-if="errorMessage || auth.blockedMessage" id="login-error" class="error" role="alert">{{ errorMessage || auth.blockedMessage }}</p>
       </div>
       <button :disabled="submitting">{{ submitting ? 'Входим…' : 'Войти' }}</button>
     </form>

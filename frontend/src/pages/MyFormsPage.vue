@@ -43,6 +43,7 @@ async function createCopy(form) {
     await loadForms()
     showNotice(`Копия создана: ${copied.title}`)
   } catch (error) {
+    if (error.handled) return
     messageDialog.value.show(error.detail ?? error.message)
     returnToLogin(error)
   } finally { copying.value = false }
@@ -70,6 +71,7 @@ async function loadForms() {
   try {
     forms.value = await listForms()
   } catch (error) {
+    if (error.handled) return
     forbidden.value = error.status === 403
     loadError.value = error.message
     returnToLogin(error)
@@ -103,6 +105,7 @@ async function submitCreate() {
     createDialog.value.close()
     await router.push(`/forms/${form.id}/edit`)
   } catch (error) {
+    if (error.handled) return
     createError.value = error.message
     returnToLogin(error)
   } finally {
@@ -129,6 +132,7 @@ async function confirmDelete() {
     forms.value = forms.value.filter(form => form.id !== selectedForm.value.id)
     deleteDialog.value.close()
   } catch (error) {
+    if (error.handled) return
     deleteError.value = error.message
     returnToLogin(error)
   } finally {
@@ -166,7 +170,7 @@ onMounted(loadForms)
         <thead><tr><th>Название</th><th>Тип</th><th>Статус</th><th>Доступ</th><th>Число прохождений</th><th>Дата создания</th><th>Действия</th></tr></thead>
         <tbody>
           <tr v-for="form in visibleForms" :key="form.id">
-            <td>{{ form.title }}</td><td>{{ form.is_test ? 'Тест' : 'Опрос' }}</td>
+            <td>{{ form.title }} <span v-if="form.is_blocked" class="blocked-badge" :title="form.block_reason">⚠ Заблокирована</span></td><td>{{ form.is_test ? 'Тест' : 'Опрос' }}</td>
             <td>{{ form.is_published ? 'Опубликован' : 'Черновик' }}</td><td>{{ form.requires_login ? 'Авторизованным' : 'Всем' }}</td>
             <td>{{ form.attempts_count }}</td><td>{{ formatDate(form.created_at) }}</td>
             <td><div class="actions">

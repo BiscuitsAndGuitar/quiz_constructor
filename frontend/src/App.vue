@@ -28,7 +28,7 @@ async function retry() {
     <div v-if="auth.initializationError || retrying" role="alert" class="error">
       <p>{{ retrying ? 'Загрузка…' : auth.initializationError }}</p><button :disabled="retrying" @click="retry">Повторить</button>
     </div>
-    <NoAccessPage v-else-if="route.meta.accessDenied" />
+    <NoAccessPage v-else-if="route.meta.accessDenied" :message="route.meta.accessDenied" />
     <RouterView v-else />
   </main>
 </template>

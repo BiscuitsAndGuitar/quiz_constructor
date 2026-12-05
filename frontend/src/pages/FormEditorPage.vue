@@ -1,4 +1,5 @@
 <script setup>
+import { useAuthStore } from '../stores/auth.js'
 import { computed, onBeforeUnmount, ref, toRaw, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { getForm, saveForm, publishForm, copyForm } from '../api/forms.js'
@@ -19,6 +20,7 @@ import LibraryPickerDialog from '../components/LibraryPickerDialog.vue'
 import { insertLibraryBlock } from '../utils/library.js'
 import { collapseAllSections, settingsSection, gradingSection, expandForErrors, remapCollapsed, toggleCollapsed } from '../utils/editorDisplay.js'
 
+const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const form = ref(null)
@@ -49,6 +51,7 @@ const dirty = computed(() => !!form.value && !form.value.is_published && hasForm
 const numbers = computed(() => questionNumbers(form.value?.blocks || []))
 
 async function confirmLeave() {
+  if (auth.blockedMessage) return true
   if (!dirty.value) return true
   return leaveDialog.value.ask({ title: 'Несохранённые изменения',
     message: 'Несохранённые изменения будут потеряны. Сохраните их',
@@ -93,6 +96,7 @@ function addFromLibrary(block) {
 }
 
 function handleError(error, savingError = false) {
+  if (error.handled) return
   if (savingError) {
     const detail = error.detail ?? error.message
     collapsed.value = expandForErrors(collapsed.value, detail)
@@ -246,6 +250,7 @@ watch(() => route.params.id, loadForm, { immediate: true })
         </div>
         <form novalidate @submit.prevent="save">
           <div class="editor-toolbar">
+            <p v-if="form.is_blocked" class="blocked-banner" role="alert">Форма заблокирована администратором: {{ form.block_reason }}</p>
             <div class="field"><label for="form-title">Название</label><input id="form-title" v-model="form.title" :disabled="busy || readOnly"></div>
             <button v-if="!readOnly" :disabled="busy">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</button>
             <button v-if="!readOnly" type="button" :disabled="busy" @click="publish">{{ publishing ? 'Публикуем…' : 'Опубликовать' }}</button>

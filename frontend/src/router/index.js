@@ -1,3 +1,8 @@
+import AdminLayout from '../pages/AdminLayout.vue'
+import AdminSummaryPage from '../pages/AdminSummaryPage.vue'
+import AdminUsersPage from '../pages/AdminUsersPage.vue'
+import PasswordPage from '../pages/PasswordPage.vue'
+import { accessMessage } from '../utils/access.js'
 import { createRouter, createWebHistory } from 'vue-router'
 import HomePage from '../pages/HomePage.vue'
 import LoginPage from '../pages/LoginPage.vue'
@@ -17,33 +22,38 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', component: HomePage },
-    { path: '/f/:code', component: PublicFormPage },
-    { path: '/attempt/:id', component: AttemptPage },
-    { path: '/attempt/:id/result', component: AttemptResultPage },
+    { path: '/f/:code', component: PublicFormPage, meta: { publicForm: true } },
+    { path: '/attempt/:id', component: AttemptPage, meta: { participantOnly: true } },
+    { path: '/attempt/:id/result', component: AttemptResultPage, meta: { participantOnly: true } },
     { path: '/login', component: LoginPage, meta: { guestOnly: true } },
     { path: '/register', component: RegisterPage, meta: { guestOnly: true } },
-    { path: '/my/forms', component: MyFormsPage, meta: { requiresAuth: true, isAuthor: true } },
-    { path: '/library', component: LibraryPage, meta: { requiresAuth: true, isAuthor: true } },
-    { path: '/forms/:id/edit', component: FormEditorPage, meta: { requiresAuth: true, isAuthor: true } },
-    { path: '/forms/:id/stats', component: FormStatisticsPage, meta: { requiresAuth: true, isAuthor: true } },
-    { path: '/my/attempts', component: MyAttemptsPage, meta: { requiresAuth: true, isAuthor: false } },
+    { path: '/my/forms', component: MyFormsPage, meta: { requiresAuth: true, authorOnly: true } },
+    { path: '/library', component: LibraryPage, meta: { requiresAuth: true, authorOnly: true } },
+    { path: '/forms/:id/edit', component: FormEditorPage, meta: { requiresAuth: true, authorOnly: true } },
+    { path: '/forms/:id/stats', component: FormStatisticsPage, meta: { requiresAuth: true, authorOnly: true } },
+    { path: '/my/attempts', component: MyAttemptsPage, meta: { requiresAuth: true, participantOnly: true } },
+    { path: '/account/password', component: PasswordPage, meta: { requiresAuth: true } },
+    { path: '/admin', component: AdminLayout, meta: { adminOnly: true }, children: [
+      { path: '', component: AdminSummaryPage },
+      { path: 'users', component: AdminUsersPage },
+    ] },
     { path: '/:pathMatch(.*)*', component: NotFoundPage },
   ],
 })
 
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
+  const restoring = !auth.initialized
   await auth.initialize()
+  if (restoring && auth.blockedMessage && to.path !== '/login') return { path: '/login', query: { redirect: to.fullPath } }
   if (auth.initializationError) return
   if (to.path === '/' && auth.logoutRequested) auth.logout()
   if (!auth.user && (to.meta.requiresAuth || to.path.startsWith('/my/'))) {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
   if (auth.user && to.meta.guestOnly) return auth.homePath
-  if (auth.user?.is_author && to.path === '/my/attempts') return auth.homePath
-  // Оставляем исходный адрес, но App вместо закрытой страницы показывает «Нет доступа».
-  to.meta.accessDenied = !!auth.user && to.meta.isAuthor !== undefined &&
-    auth.user.is_author !== to.meta.isAuthor
+  // App не монтирует запрещённую страницу, поэтому её запросы не выполняются.
+  to.meta.accessDenied = accessMessage(auth.user, to.meta)
 })
 
 export default router

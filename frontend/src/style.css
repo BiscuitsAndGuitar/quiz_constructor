@@ -91,3 +91,12 @@ dialog h2 { margin-top: 0; }
 .preview-dialog { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; }
 .preview-toolbar { position: sticky; top: 0; background: white; border-bottom: 1px solid #aaa; padding: 16px; display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; z-index: 1; }
 .preview-content { max-width: 1000px; padding: 24px; margin: auto; }
+
+.admin-tabs { margin-bottom: 24px; }
+.admin-tabs .active-tab { font-weight: bold; text-decoration-thickness: 3px; }
+.admin-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; }
+.admin-summary > section { border: 1px solid #aaa; border-radius: 4px; padding: 16px; }
+.admin-summary dl { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.admin-summary dd { margin: 0; font-weight: bold; }
+.blocked-badge { display: inline-block; border: 1px solid #777; padding: 2px 6px; font-size: .85rem; }
+.blocked-banner { width: 100%; color: #9c1b1b; border: 1px solid #b33; background: #fff1f1; padding: 12px; }

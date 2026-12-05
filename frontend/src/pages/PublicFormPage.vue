@@ -5,20 +5,24 @@ import { useAuthStore } from '../stores/auth.js'
 import { getPublicForm, startAttempt } from '../api/attempts.js'
 import { createAttemptState, saveAttempt, saveAttemptKey } from '../utils/attemptStorage.js'
 import MessageDialog from '../components/MessageDialog.vue'
+import { isBlockedForm } from '../utils/access.js'
 import NotFoundPage from './NotFoundPage.vue'
 
 const route = useRoute(), router = useRouter(), auth = useAuthStore()
 const form = ref(null), loading = ref(true), busy = ref(false), notFound = ref(false), failure = ref('')
-const messages = ref(null)
+const messages = ref(null), blocked = ref(false)
 async function load() {
   loading.value = true
   notFound.value = false
+  blocked.value = false
+  form.value = null
   failure.value = ''
   try { form.value = await getPublicForm(route.params.code, auth.token) }
   catch (error) {
+    blocked.value = isBlockedForm(error)
     notFound.value = error.status === 404
     failure.value = error.message
-    if (!notFound.value) messages.value?.show(error.detail || error.message)
+    if (!notFound.value && !blocked.value && !error.handled) messages.value?.show(error.detail || error.message)
   } finally { loading.value = false }
 }
 watch(() => [route.params.code, auth.token], load, { immediate: true })
@@ -36,7 +40,8 @@ async function start() {
     saveAttempt(sessionStorage, createAttemptState(response, route.params.code))
     await router.push(`/attempt/${response.attempt.id}`)
   } catch (error) {
-    messages.value.show(error.detail || error.message || 'Разрешите хранение данных сайта для прохождения')
+    if (error.handled) return
+    messages.value?.show(error.detail || error.message || 'Разрешите хранение данных сайта для прохождения')
     if (error.status === 409) await load()
   } finally { busy.value = false }
 }
@@ -45,6 +50,7 @@ async function start() {
 <template>
   <p v-if="loading">Загрузка…</p>
   <NotFoundPage v-else-if="notFound" />
+  <section v-else-if="blocked"><h1>Форма недоступна</h1><RouterLink to="/">На главную</RouterLink></section>
   <section v-else-if="failure"><p role="alert">{{ failure }}</p><button @click="load">Повторить</button></section>
   <p v-else-if="auth.user?.is_author">Составители не могут проходить формы</p>
   <section v-else-if="form">

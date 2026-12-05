@@ -27,7 +27,8 @@ async function logout() {
         <RouterLink to="/register">Регистрация</RouterLink>
       </template>
       <template v-else>
-        <template v-if="auth.user.is_author">
+        <template v-if="auth.user.is_admin"><RouterLink to="/admin">Администрирование</RouterLink></template>
+        <template v-else-if="auth.user.is_author">
           <RouterLink to="/my/forms">Мои опросы и тесты</RouterLink>
           <RouterLink to="/library">Библиотека блоков</RouterLink>
         </template>
@@ -35,7 +36,7 @@ async function logout() {
           <RouterLink to="/my/attempts">Мои прохождения</RouterLink>
           <details class="header-code"><summary>Ввести код</summary><FormCodeInput /></details>
         </template>
-        <span>{{ auth.user.name }}</span>
+        <RouterLink to="/account/password">{{ auth.user.name }}</RouterLink>
         <button @click="logout">Выйти</button>
       </template>
     </nav>

@@ -60,7 +60,7 @@ async function finish(automatic = false) {
     if (unmounted || state.value?.id !== attemptId) return
     await result()
   } catch (error) {
-    if (unmounted || state.value?.id !== attemptId) return
+    if (unmounted || state.value?.id !== attemptId || error.handled) return
     if (error.status === 422 && error.missing_question_ids?.length) await flow.value?.showMissing(error.missing_question_ids)
     else if (error.status === 409 && error.message.includes('уже завершена')) await result()
     else if (error.status === 409 && error.message.toLowerCase().includes('время')) {
@@ -71,7 +71,7 @@ async function finish(automatic = false) {
   } finally { if (state.value?.id === attemptId) busy.value = false }
 }
 async function leave() {
-  if (!state.value || done.value) return true
+  if (auth.blockedMessage || !state.value || done.value) return true
   return confirm.value.ask({ title: 'Выход из прохождения', message: 'Попытка считается использованной. Выйти?',
     confirmText: 'Выйти', cancelText: 'Остаться' })
 }

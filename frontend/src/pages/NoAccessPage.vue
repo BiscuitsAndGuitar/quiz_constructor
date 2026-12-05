@@ -1,3 +1,6 @@
+<script setup>
+defineProps({ message: { type: String, default: 'Нет доступа' } })
+</script>
 <template>
-  <section><h1>Нет доступа</h1><p>Эта страница недоступна для вашей роли.</p><RouterLink to="/">В свой раздел</RouterLink></section>
+  <section><h1>{{ message }}</h1><RouterLink to="/">На главную</RouterLink></section>
 </template>

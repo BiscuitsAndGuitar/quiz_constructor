@@ -19,3 +19,10 @@ test('Только 401 завершает сессию; без токена за
   assert.deepEqual(await restoreSession('', () => assert.fail('Лишний запрос')),
     { user: null, expired: false, error: '' })
 })
+
+
+test('Восстановление заблокированного аккаунта завершает сессию с признаком блокировки', async () => {
+  assert.deepEqual(await restoreSession('token', async () => {
+    throw { status: 401, detail: 'Аккаунт заблокирован' }
+  }), { user: null, expired: true, error: '', blocked: true })
+})
