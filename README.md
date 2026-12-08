@@ -1052,3 +1052,109 @@ cd backend
 В `stores/auth.test.js` добавлена проверка «Сообщение блокировки выдаётся один раз
 и очищается при ручном выходе». В utils проверяются доступ, параметры списков,
 статусы, активность действий и объекты журнала.
+
+
+### ИИ: создание черновика по описанию (этап 11А)
+
+Реализованы только серверные `GET /ai/limits` и `POST /ai/generate-form`, доступные
+составителю. Администратору и участнику — 403. Интерфейс, ИИ-проверка публикации
+и обзор результатов появятся позже. `httpx` уже был в `backend/requirements.txt`;
+он используется для HTTP-запросов к провайдеру, новых зависимостей нет.
+
+Ключ DeepSeek создаётся в [кабинете провайдера](https://platform.deepseek.com/api_keys),
+Gemini — в [Google AI Studio](https://aistudio.google.com/apikey). Настройте доступ
+и оплату/квоты у выбранного провайдера. Запишите ключ только в `backend/.env`,
+который исключён из Git. Не передавайте ключ в Swagger и не добавляйте его во фронтенд.
+
+Пример DeepSeek (значение ключа замените локально):
+
+```dotenv
+AI_ENABLED=true
+AI_BASE_URL=https://api.deepseek.com
+AI_API_KEY=YOUR_PROVIDER_KEY
+AI_MODEL=deepseek-chat
+AI_TIMEOUT_SECONDS=60
+AI_DAILY_LIMIT=20
+```
+
+Для Gemini замените адрес и модель:
+
+```dotenv
+AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+AI_MODEL=gemini-4-hydrogen
+```
+
+Проверьте актуальные значения в документации провайдера:
+[DeepSeek](https://api-docs.deepseek.com/),
+[OpenAI-совместимый Gemini API](https://ai.google.dev/gemini-api/docs/openai).
+Примеры зависят от доступных вашему аккаунту моделей. После изменения `.env`
+перезапустите backend. ИИ включён только при `AI_ENABLED=true` и заполненных
+адресе, модели и ключе. Для отключения установите `AI_ENABLED=false`.
+
+Перед миграцией 0006 остановите backend и сделайте резервную копию (PowerShell
+из корня проекта; пароль PostgreSQL запрашивается интерактивно):
+
+```powershell
+$pgBin = 'C:\Program Files\PostgreSQL\16\bin'
+$backupPath = Join-Path $env:TEMP ('quiz_before_0006_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.dump')
+& "$pgBin\pg_dump.exe" -h localhost -p 5432 -U postgres -d quiz_constructor -Fc -f $backupPath
+if ($LASTEXITCODE -ne 0) { throw 'Резервная копия не создана' }
+cd backend
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+
+Миграция добавляет `ai_request_types` и `ai_requests`, всего 24 таблицы приложения.
+`alembic downgrade -1` удаляет только эти две таблицы и их журнал; проверять
+upgrade/downgrade следует на тестовой базе. Восстановление копии в отдельную базу:
+
+```powershell
+& "$pgBin\createdb.exe" -h localhost -p 5432 -U postgres quiz_constructor_restored
+& "$pgBin\pg_restore.exe" -h localhost -p 5432 -U postgres -d quiz_constructor_restored --exit-on-error $backupPath
+```
+
+В Swagger (`http://localhost:8000/docs`) войдите составителем через `/auth/login`
+и нажмите Authorize с его JWT. Выполните `GET /ai/limits`: проверьте `enabled`,
+`daily_limit`, `used`, `remaining`. Затем `POST /ai/generate-form`:
+
+```json
+{"prompt":"Создай тест по основам географии России", "is_test":true, "question_count":8}
+```
+
+Ответ 201 содержит `form_id`, `title`, `questions_count`, `warnings`. Откройте форму
+через `GET /forms/{id}` или существующий конструктор, проверьте содержание и затем
+при необходимости опубликуйте обычным запросом. ИИ создаёт только черновик с
+настройками по умолчанию; ответ проходит схемы, сохранение и проверку публикации.
+Название без ответа ИИ: «Форма, созданная ИИ». Меньшее число вопросов допустимо
+с предупреждением, если есть хотя бы один полноценный вопрос. Лишние отбрасываются.
+Чистый JSON, JSON в блоке ```json и объект с пояснениями до/после принимаются.
+Неподходящий ответ повторяется один раз; оба плохих ответа дают 502 без черновика.
+Сеть, таймаут и ошибка провайдера дают 503 без повтора.
+
+Лимит `AI_DAILY_LIMIT` скользящий, за последние 24 часа, по всем видам обращений,
+включая неудачные. Повтор — отдельное обращение в журнале, но без повторной проверки
+лимита: если оставался один запрос, операция может использовать два. Два параллельных
+запуска одного пользователя сериализуются блокировкой строки пользователя до
+сохранения первого результата. 429 не вызывает провайдера; выключенный ИИ не пишет журнал.
+
+В `ai_requests` сохраняются пользователь, вид запроса, время, успех/безопасная ошибка,
+токены (если сообщены), длительность, ссылка на успешно созданную форму и параметры:
+тип, запрошенное число вопросов, длина описания. Полный запрос пользователя, полный
+ответ провайдера и ключ не сохраняются и не логируются. Проверенное содержимое
+успешной формы хранится в обычных таблицах форм. Откат черновика ограничен SAVEPOINT,
+поэтому журнал неудачи сохраняется отдельным последующим commit. Удаление формы
+обнуляет ссылку в журнале, но не удаляет запись.
+
+Тесты не требуют ключа и не обращаются к провайдеру. HTTP-клиент проверяется через
+`httpx.MockTransport`; API-тесты используют поддельный клиент и запрещают настоящий
+HTTP-транспорт. Из корня проекта:
+
+```powershell
+& 'C:\Program Files\PostgreSQL\16\bin\createdb.exe' -h localhost -p 5432 -U postgres quiz_constructor_test
+$env:TEST_DATABASE_URL = 'postgresql+psycopg://postgres:YOUR_PASSWORD@localhost:5432/quiz_constructor_test'
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Если тестовая база уже создана, `createdb` пропустите. Рабочую базу в
+`TEST_DATABASE_URL` не указывайте; миграции тестовой базы применяются автоматически.

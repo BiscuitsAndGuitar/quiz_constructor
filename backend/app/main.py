@@ -21,7 +21,10 @@ from app.routers.admin_forms import router as admin_forms_router
 from app.routers.admin_library import router as admin_library_router
 from app.routers.admin_overview import router as admin_overview_router
 
+from app.routers.ai import router as ai_router
+
 app = FastAPI(title="Конструктор опросов и тестов")
+app.include_router(ai_router)
 app.include_router(auth_router)
 app.include_router(forms_router)
 app.include_router(public_router)
@@ -57,6 +60,8 @@ async def validation_error_handler(request, error: RequestValidationError):
         detail = first["msg"]
     else:
         detail = {
+            "prompt": "Описание должно содержать от 10 до 2000 символов",
+            "question_count": "Число вопросов должно быть целым от 3 до 20",
             "reason": "Укажите причину блокировки от 1 до 1000 символов",
             "author_id": "Укажите номер составителя",
             "email": "Укажите корректный email",

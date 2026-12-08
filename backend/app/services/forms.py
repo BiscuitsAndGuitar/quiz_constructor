@@ -105,7 +105,8 @@ def build_form_response(db: Session, form: Form) -> dict:
     return result
 
 
-def save_form(db: Session, form: Form, data: FormSave, admin_id=None) -> dict:
+def save_form(db: Session, form: Form, data: FormSave, admin_id=None, *, commit=True) -> dict:
+    # При генерации ИИ транзакцией управляет вызывающий сервис: сначала проверка полноты, затем commit.
     try:
         # Два сохранения одной формы выполняются по очереди и не смешивают блоки.
         db.refresh(form, with_for_update=True)
@@ -126,11 +127,13 @@ def save_form(db: Session, form: Form, data: FormSave, admin_id=None) -> dict:
         if admin_id is not None:
             record_action(db, admin_id, "edit_draft_form", target_form_id=form.id,
                           details=f"Форма «{form.title}», автор: {db.get(User, form.author_id).email}")
-        db.commit()
+        if commit:
+            db.commit()
         return result
     except Exception:
         # Включая ошибки после удаления старых блоков: весь черновик восстанавливается.
-        db.rollback()
+        if commit:
+            db.rollback()
         raise
 
 
