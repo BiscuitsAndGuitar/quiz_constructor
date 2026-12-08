@@ -20,7 +20,7 @@ async function load() {
     details.value = result
     dialog.value.close()
   } catch (error) {
-    if (!active) return
+    if (!active || error.handled) return
     unavailable.value = [403, 404].includes(error.status)
     message.value.show(unavailable.value ? 'Блок недоступен или удалён' : error.detail ?? error.message)
     if (unavailable.value) emit('unavailable')

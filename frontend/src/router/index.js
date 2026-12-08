@@ -1,3 +1,6 @@
+import AdminFormsPage from '../pages/AdminFormsPage.vue'
+import AdminLibraryPage from '../pages/AdminLibraryPage.vue'
+import AdminActionsPage from '../pages/AdminActionsPage.vue'
 import AdminLayout from '../pages/AdminLayout.vue'
 import AdminSummaryPage from '../pages/AdminSummaryPage.vue'
 import AdminUsersPage from '../pages/AdminUsersPage.vue'
@@ -29,13 +32,16 @@ const router = createRouter({
     { path: '/register', component: RegisterPage, meta: { guestOnly: true } },
     { path: '/my/forms', component: MyFormsPage, meta: { requiresAuth: true, authorOnly: true } },
     { path: '/library', component: LibraryPage, meta: { requiresAuth: true, authorOnly: true } },
-    { path: '/forms/:id/edit', component: FormEditorPage, meta: { requiresAuth: true, authorOnly: true } },
-    { path: '/forms/:id/stats', component: FormStatisticsPage, meta: { requiresAuth: true, authorOnly: true } },
+    { path: '/forms/:id/edit', component: FormEditorPage, meta: { requiresAuth: true, formManager: true } },
+    { path: '/forms/:id/stats', component: FormStatisticsPage, meta: { requiresAuth: true, formManager: true } },
     { path: '/my/attempts', component: MyAttemptsPage, meta: { requiresAuth: true, participantOnly: true } },
     { path: '/account/password', component: PasswordPage, meta: { requiresAuth: true } },
     { path: '/admin', component: AdminLayout, meta: { adminOnly: true }, children: [
       { path: '', component: AdminSummaryPage },
       { path: 'users', component: AdminUsersPage },
+      { path: 'actions', component: AdminActionsPage },
+      { path: 'library', component: AdminLibraryPage },
+      { path: 'forms', component: AdminFormsPage },
     ] },
     { path: '/:pathMatch(.*)*', component: NotFoundPage },
   ],

@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { request, setBlockedHandler } from './client.js'
+import { request, setUnauthorizedHandler } from './client.js'
 
 test('401 заблокированного аккаунта обрабатывается глобально только с токеном', async t => {
   const original = globalThis.fetch
   const calls = []
-  t.after(() => { globalThis.fetch = original; setBlockedHandler(null) })
-  setBlockedHandler(token => calls.push(token))
+  t.after(() => { globalThis.fetch = original; setUnauthorizedHandler(null) })
+  setUnauthorizedHandler(token => calls.push(token))
   globalThis.fetch = async () => new Response(JSON.stringify({ detail: 'Аккаунт заблокирован' }), { status: 401 })
   await assert.rejects(request('/forms', { token: 'saved' }), error => error.handled && error.status === 401)
   assert.deepEqual(calls, ['saved'])

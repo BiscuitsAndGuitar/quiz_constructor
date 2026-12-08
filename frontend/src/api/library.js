@@ -3,11 +3,7 @@ import { useAuthStore } from '../stores/auth.js'
 
 async function libraryRequest(path, options = {}) {
   const auth = useAuthStore()
-  try { return await request(path, { ...options, token: auth.token }) }
-  catch (error) {
-    if (error.status === 401 && !error.handled) auth.logout()
-    throw error
-  }
+  return request(path, { ...options, token: auth.token })
 }
 export const listLibraryBlocks = params => libraryRequest(`/library/blocks?${new URLSearchParams(params)}`)
 export const getLibraryBlock = id => libraryRequest(`/library/blocks/${encodeURIComponent(id)}`)

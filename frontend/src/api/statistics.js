@@ -7,5 +7,5 @@ function statisticsRequest(path) {
 export const getStatistics = (id, utcOffsetMinutes = 0) => statisticsRequest(`/forms/${encodeURIComponent(id)}/stats?${new URLSearchParams({ utc_offset_minutes: utcOffsetMinutes })}`)
 export const getFormAttempts = id => statisticsRequest(`/forms/${encodeURIComponent(id)}/attempts`)
 export const getAttemptDetails = id => statisticsRequest(`/attempts/${encodeURIComponent(id)}/details`)
-// Этот вспомогательный запрос не должен разлогинивать пользователя при ошибке.
+// Ошибки подписей не показываются окном; 401 обрабатывает общий клиент.
 export const getStatisticsForm = id => statisticsRequest(`/forms/${encodeURIComponent(id)}`)

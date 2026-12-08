@@ -10,7 +10,7 @@ const router = useRouter()
 const route = useRoute()
 const email = ref('')
 const password = ref('')
-const errorMessage = ref('')
+const errorMessage = ref(auth.takeBlockedMessage())
 const submitting = ref(false)
 
 async function submit() {
@@ -39,7 +39,7 @@ async function submit() {
       <div class="field">
         <label for="password">Пароль</label>
         <input id="password" v-model="password" type="password" autocomplete="current-password" aria-describedby="login-error">
-        <p v-if="errorMessage || auth.blockedMessage" id="login-error" class="error" role="alert">{{ errorMessage || auth.blockedMessage }}</p>
+        <p v-if="errorMessage" id="login-error" class="error" role="alert">{{ errorMessage }}</p>
       </div>
       <button :disabled="submitting">{{ submitting ? 'Входим…' : 'Войти' }}</button>
     </form>

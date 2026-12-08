@@ -71,7 +71,7 @@ async function finish(automatic = false) {
   } finally { if (state.value?.id === attemptId) busy.value = false }
 }
 async function leave() {
-  if (auth.blockedMessage || !state.value || done.value) return true
+  if (auth.sessionExpired || auth.blockedMessage || !state.value || done.value) return true
   return confirm.value.ask({ title: 'Выход из прохождения', message: 'Попытка считается использованной. Выйти?',
     confirmText: 'Выйти', cancelText: 'Остаться' })
 }

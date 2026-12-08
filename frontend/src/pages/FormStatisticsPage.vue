@@ -38,6 +38,7 @@ const rows = computed(() => (attempts.value ?? []).map(attempt => ({ ...attempt,
 const displayedDetails = computed(() => details.value ? attemptDetails(details.value, context.value.questionBlocks, stats.value.form.is_test) : null)
 
 function handleError(error) {
+  if (error.handled) return
   if (error.status === 401) {
     auth.logout()
     router.replace({ path: '/login', query: { redirect: route.fullPath } })
@@ -127,6 +128,7 @@ watch(() => route.params.id, async id => {
     <div v-else-if="errorText" role="alert"><p>{{ errorText }}</p><button @click="loadStatistics">Повторить</button></div>
     <template v-else-if="stats">
       <h1>Статистика: {{ stats.form.title }}</h1>
+      <RouterLink v-if="auth.user?.is_admin" to="/admin/forms">К списку</RouterLink>
       <RouterLink :to="`/forms/${route.params.id}/edit`">Открыть форму</RouterLink>
       <nav class="actions statistics-tabs" aria-label="Разделы статистики">
         <button :aria-pressed="tab === 'summary'" @click="selectTab('summary')">Сводка</button>

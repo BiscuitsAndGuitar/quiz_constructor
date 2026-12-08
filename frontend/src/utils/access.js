@@ -21,7 +21,7 @@ export function afterLoginPath(user, redirect) {
 export function accessMessage(user, meta = {}) {
   const role = userRole(user)
   if (meta.adminOnly && role !== 'admin') return 'Нет доступа'
-  if (meta.authorOnly && user && role !== 'author') return 'Доступ только для составителя'
+  if ((meta.authorOnly || meta.formManager) && user && role !== 'author' && !(meta.formManager && role === 'admin')) return 'Доступ только для составителя'
   if (meta.participantOnly && user && role !== 'participant') return 'Доступ только для участника'
   if (meta.publicForm && role === 'admin') return 'Доступ только для участника'
   return ''

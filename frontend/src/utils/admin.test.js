@@ -31,3 +31,26 @@ test('Самоблокировка и самоудаление отключен�
   assert.match(protectionReason({ id: 2 }, 2), /самого себя/)
   assert.equal(protectionReason({ id: 3 }, 2), '')
 })
+
+import { adminListParams, formStatus, formActions, libraryActions, statusFilters, selectedStatus, journalObjects, adminDate } from './admin.js'
+test('Формы: статусы и допустимость блокировки', () => {
+  assert.equal(formStatus({}), 'Черновик')
+  assert.equal(formStatus({ is_published: true }), 'Опубликована')
+  assert.equal(formStatus({ is_published: true, is_blocked: true }), 'Заблокирована')
+  assert.deepEqual(formActions({}), { block: false, unblock: false })
+  assert.deepEqual(formActions({ is_published: true }), { block: true, unblock: false })
+  assert.deepEqual(formActions({ is_published: true, is_blocked: true }), { block: false, unblock: true })
+  assert.equal(libraryActions({ is_public: true }).makePrivate, true)
+  assert.equal(libraryActions({}).makePrivate, false)
+})
+test('Административные списки: пустые фильтры, false, номера и страницы', () => {
+  assert.deepEqual(adminListParams('forms', { query: '  код ', is_test: 'false', author_id: '5', offset: 51, is_blocked: '' }), { limit: 50, offset: 50, query: 'код', is_test: false, author_id: 5 })
+  assert.deepEqual(adminListParams('library', { owner_id: '', is_public: 'false', admin_id: 1 }), { limit: 50, offset: 0, is_public: false })
+  assert.deepEqual(adminListParams('actions', { action: ' block_form ', admin_id: 2, target_user_id: '3', target_form_id: -1, query: 'ignored' }), { limit: 50, offset: 0, action: 'block_form', admin_id: 2, target_user_id: 3 })
+  for (const status of ['', 'draft', 'published', 'blocked']) assert.equal(selectedStatus(adminListParams('forms', statusFilters(status))), status)
+})
+test('Журнал: ссылки только для существующей формы, оба объекта и удалённый объект', () => {
+  assert.deepEqual(journalObjects({}), [])
+  assert.deepEqual(journalObjects({ target_user_id: 2, target_form_id: 7 }), [ { label: 'Пользователь №2', to: null }, { label: 'Форма №7', to: '/forms/7/edit' } ])
+  assert.equal(adminDate('2026-12-01T10:00:00'), adminDate('2026-12-01T10:00:00Z'))
+})

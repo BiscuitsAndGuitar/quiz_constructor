@@ -90,6 +90,8 @@ function formatDate(value) { return new Date(value.endsWith('Z') ? value : `${va
         <td>{{ user.forms_count }}</td><td>{{ user.attempts_count }}</td><td>{{ formatDate(user.created_at) }}</td>
         <td><div v-if="!user.is_deleted" class="actions">
           <button :disabled="busy || !!protectionReason(user, auth.user?.id)" :title="protectionReason(user, auth.user?.id)" @click="act(user, user.is_blocked ? 'unblock' : 'block')">{{ user.is_blocked ? 'Разблокировать' : 'Заблокировать' }}</button>
+          <RouterLink :to="`/admin/forms?author_id=${user.id}`">Формы пользователя</RouterLink>
+          <RouterLink :to="`/admin/library?owner_id=${user.id}`">Блоки библиотеки</RouterLink>
           <button :disabled="busy || user.is_admin" :title="user.is_admin ? 'Роль администратора менять нельзя' : ''" @click="edited = { mode: 'role', user }">Сменить роль</button>
           <button :disabled="busy" @click="edited = { mode: 'password', user }">Сбросить пароль</button>
           <button :disabled="busy || !!protectionReason(user, auth.user?.id)" :title="protectionReason(user, auth.user?.id)" @click="act(user, 'delete')">Удалить</button>

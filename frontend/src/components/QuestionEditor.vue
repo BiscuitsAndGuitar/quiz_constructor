@@ -8,7 +8,7 @@ import ConfirmDialog from './ConfirmDialog.vue'
 import QuestionImageEditor from './QuestionImageEditor.vue'
 import { questionSummary, questionTypeNames, conditionSummary } from '../utils/editorDisplay.js'
 
-const props = defineProps({ question: { type: Object, required: true }, number: Number, isTest: Boolean, disabled: Boolean, canMoveUp: Boolean, canMoveDown: Boolean,
+const props = defineProps({ question: { type: Object, required: true }, number: Number, admin: Boolean, isTest: Boolean, disabled: Boolean, canMoveUp: Boolean, canMoveDown: Boolean,
   blocks: { type: Array, required: true }, blockIndex: Number, questionIndex: Number, collapsed: Boolean, readOnly: Boolean,
   conditionCollapsed: Boolean, rulesCollapsed: Boolean })
 const emit = defineEmits(['remove', 'change', 'move', 'error', 'toggle', 'toggle-condition', 'toggle-rules'])
@@ -55,7 +55,7 @@ function chooseCorrect(selected) {
       <button v-if="!readOnly" type="button" class="remove-question" @click="$emit('remove')">Удалить вопрос</button>
     </div>
     <fieldset v-show="!collapsed" :disabled="readOnly" class="editor-fields">
-    <QuestionImageEditor v-model="question.image" :read-only="readOnly" />
+    <QuestionImageEditor :allow-upload="!admin" v-model="question.image" :read-only="readOnly" />
     <div class="field"><label :for="`${question.key}-text`">Текст вопроса</label><textarea :id="`${question.key}-text`" v-model="question.text" rows="3"></textarea></div>
     <div class="field">
       <label :for="`${question.key}-type`">Тип вопроса</label>

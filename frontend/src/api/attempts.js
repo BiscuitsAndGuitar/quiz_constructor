@@ -8,8 +8,13 @@ function keyHeaders(id) {
 }
 export const getPublicForm = (code, token) => request(`/public/forms/${encodeURIComponent(code)}`, { token })
 export const startAttempt = (id, token) => request(`/forms/${id}/attempts`, { method: 'POST', token })
+function attemptAccess(id, token) {
+  const headers = keyHeaders(id)
+  // Анонимная попытка подтверждается ключом даже после входа в другой аккаунт.
+  return headers['X-Attempt-Key'] ? { headers } : { token }
+}
 export const finishAttempt = (id, answers, token) => request(`/attempts/${id}/finish`, {
-  method: 'POST', body: { answers }, token, headers: keyHeaders(id),
+  method: 'POST', body: { answers }, ...attemptAccess(id, token),
 })
-export const getAttemptResult = (id, token) => request(`/attempts/${id}/result`, { token, headers: keyHeaders(id) })
+export const getAttemptResult = (id, token) => request(`/attempts/${id}/result`, { ...attemptAccess(id, token) })
 export const getMyAttempts = token => request('/my/attempts', { token })

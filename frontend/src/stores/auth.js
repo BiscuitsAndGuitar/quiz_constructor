@@ -13,6 +13,7 @@ export const useAuthStore = defineStore('auth', () => {
   const initializationError = ref('')
   const logoutRequested = ref(false)
   const blockedMessage = ref('')
+  const sessionExpired = ref(false)
   const homePath = computed(() => roleHomePath(user.value))
   let initialization = null
 
@@ -38,8 +39,24 @@ export const useAuthStore = defineStore('auth', () => {
     blockedMessage.value = blockedAccountMessage
   }
 
+  function handleUnauthorized(requestToken, blocked) {
+    // Ответ старого запроса не должен завершать новую сессию.
+    if (token.value !== requestToken) return false
+    if (blocked) blockSession()
+    else logout()
+    sessionExpired.value = true
+    return true
+  }
+
+  function takeBlockedMessage() {
+    const message = blockedMessage.value
+    blockedMessage.value = ''
+    return message
+  }
+
   async function login(data) {
     const result = await authApi.login(data)
+    sessionExpired.value = false
     saveToken(result.access_token)
     user.value = result.user
     blockedMessage.value = ''
@@ -82,5 +99,5 @@ export const useAuthStore = defineStore('auth', () => {
     return initialization
   }
 
-  return { user, token, blockedMessage, blockSession, initialized, initializationError, logoutRequested, homePath, login, register, logout, initialize, loadUser }
+  return { handleUnauthorized, sessionExpired, takeBlockedMessage, user, token, blockedMessage, blockSession, initialized, initializationError, logoutRequested, homePath, login, register, logout, initialize, loadUser }
 })

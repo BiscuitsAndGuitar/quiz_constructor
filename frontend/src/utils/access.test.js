@@ -43,3 +43,11 @@ test('Блокировки определяются по коду и detail, о�
   assert.equal(isBlockedForm({ status: 403, detail: 'Форма недоступна' }), true)
   assert.equal(isBlockedForm({ status: 404, detail: 'Форма недоступна' }), false)
 })
+
+test('Администратор открывает редактор и статистику, но не личные страницы составителя', () => {
+  const admin = { is_admin: true, is_author: false }
+  assert.equal(accessMessage(admin, { formManager: true }), '')
+  assert.equal(accessMessage(admin, { authorOnly: true }), 'Доступ только для составителя')
+  assert.equal(accessMessage({ is_author: true }, { formManager: true }), '')
+  assert.equal(accessMessage({ is_author: false }, { formManager: true }), 'Доступ только для составителя')
+})
