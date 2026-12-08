@@ -1158,3 +1158,5 @@ cd backend
 
 Если тестовая база уже создана, `createdb` пропустите. Рабочую базу в
 `TEST_DATABASE_URL` не указывайте; миграции тестовой базы применяются автоматически.
+
+Причины сбоев ИИ смотрите запросом: `SELECT created_at, is_success, error_text FROM ai_requests ORDER BY id DESC LIMIT 5;`

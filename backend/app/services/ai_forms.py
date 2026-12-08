@@ -129,7 +129,8 @@ def prepare_form(text, request):
 
 def generate_form(db, user_id, request, client, config):
     if not config.ai_enabled:
-        raise AiUnavailableError()
+        raise AiUnavailableError("ИИ выключен в настройках" if not config.AI_ENABLED
+                                 else "не задан ключ, адрес или модель")
     # Сериализуем генерации одного пользователя, чтобы параллельные запросы не обходили лимит.
     db.scalar(select(User.id).where(User.id == user_id).with_for_update())
     limits = ai_limits(db, user_id, config)
@@ -163,10 +164,10 @@ def generate_form(db, user_id, request, client, config):
                           "questions_count": sum(len(block.questions) for block in data.blocks), "warnings": warnings}
             log.form_id = result["form_id"]
             log.is_success = True
-        except AiUnavailableError:
+        except AiUnavailableError as error:
             unavailable = True
             log.duration_ms = int((monotonic() - started) * 1000)
-            log.error_text = "Сервис ИИ отключён или недоступен"
+            log.error_text = error.reason
         except (AiFormatError, ValidationError, InvalidFormError):
             log.error_text = "Неверный формат ответа ИИ"
         db.add(log)

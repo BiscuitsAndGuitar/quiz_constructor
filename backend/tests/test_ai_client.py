@@ -59,3 +59,23 @@ def test_missing_usage(config):
     transport = httpx.MockTransport(lambda request: httpx.Response(200, json={'choices': [{'message': {'content': '{}'}}]}))
     result = AiClient(config, transport).generate('system', 'user')
     assert result.input_tokens is None and result.output_tokens is None
+
+
+@pytest.mark.parametrize('field,value,reason', [('AI_ENABLED', False, 'ИИ выключен в настройках'),
+    ('AI_API_KEY', SecretStr(''), 'не задан ключ, адрес или модель'),
+    ('AI_BASE_URL', '', 'не задан ключ, адрес или модель'), ('AI_MODEL', '', 'не задан ключ, адрес или модель')])
+def test_configuration_reason(config, field, value, reason):
+    setattr(config, field, value)
+    with pytest.raises(AiUnavailableError) as error:
+        AiClient(config).generate('system', 'user')
+    assert error.value.reason == reason
+    assert str(error.value) == 'Сервис ИИ отключён или недоступен'
+
+
+def test_key_crossing_message_limit_is_removed(config):
+    message = 'x' * 195 + 'private-test-key' + 'y' * 100
+    transport = httpx.MockTransport(lambda request: httpx.Response(401, json={'error': {'message': message}}))
+    with pytest.raises(AiUnavailableError) as error:
+        AiClient(config, transport).generate('system', 'user')
+    assert error.value.reason == 'HTTP 401: ' + message.replace('private-test-key', '[ключ скрыт]')[:200]
+    assert 'private' not in error.value.reason

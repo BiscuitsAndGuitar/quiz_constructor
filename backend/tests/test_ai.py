@@ -277,3 +277,31 @@ def test_other_invalid_structures(client, db_session, users, ai, change):
 def test_network_guard_is_active(ai):
     with pytest.raises(AssertionError, match='Тест пытается обратиться к сети'):
         httpx.get('https://example.invalid')
+
+
+@pytest.mark.parametrize('mode,expected', [(401, 'HTTP 401'), (402, 'HTTP 402'), (404, 'HTTP 404'),
+    (429, 'HTTP 429'), (500, 'HTTP 500'), ('timeout', 'таймаут (60 с)'),
+    ('network', 'ошибка соединения (ConnectError)'), ('garbage', 'неверное тело ответа')])
+def test_provider_reason_in_database(client, db_session, users, ai, mode, expected, caplog):
+    from app.services.ai_client import AiClient, UNAVAILABLE
+    def reply(request):
+        if mode == 'timeout':
+            raise httpx.ReadTimeout('test-secret-never-return private-prompt')
+        if mode == 'network':
+            raise httpx.ConnectError('test-secret-never-return private-prompt')
+        if mode == 'garbage':
+            return httpx.Response(200, text='test-secret-never-return private-prompt')
+        return httpx.Response(mode, json={'error': {'message': 'test-secret-never-return ' + 'x' * 250},
+                                          'other': 'private-prompt'})
+    app.dependency_overrides[get_ai_client] = lambda: AiClient(settings, httpx.MockTransport(reply))
+    response = post(client, users[0])
+    assert response.status_code == 503
+    assert response.json() == {'detail': UNAVAILABLE}
+    row = logs(db_session)[0]
+    assert not row.is_success
+    if isinstance(mode, int):
+        assert row.error_text == expected + ': ' + ('[ключ скрыт] ' + 'x' * 250)[:200]
+    else:
+        assert row.error_text == expected
+    assert 'test-secret-never-return' not in row.error_text + response.text + caplog.text
+    assert 'private-prompt' not in row.error_text + response.text + caplog.text
