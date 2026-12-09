@@ -1,4 +1,9 @@
 <script setup>
+import AiGenerateDialog from '../components/AiGenerateDialog.vue'
+import { getAiLimits } from '../api/ai.js'
+import { aiText } from '../utils/ai.js'
+import { useAiNoticeStore } from '../stores/aiNotice.js'
+
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { createForm, deleteForm, listForms, copyForm } from '../api/forms.js'
@@ -8,6 +13,20 @@ import { participantLink, copyParticipantLink } from '../utils/formPublication.j
 
 const route = useRoute()
 const router = useRouter()
+const aiLimits = ref(null), aiOpen = ref(false)
+const aiNotice = useAiNoticeStore()
+let active = true
+onBeforeUnmount(() => { active = false })
+async function loadAiLimits() {
+  try { const result = await getAiLimits(); if (active) aiLimits.value = result }
+  catch { if (active) aiLimits.value = null }
+}
+async function aiCreated(result) {
+  aiNotice.set(result)
+  aiOpen.value = false
+  await router.push(`/forms/${result.form_id}/edit`)
+}
+onMounted(loadAiLimits)
 const forms = ref([])
 const loading = ref(true)
 const loadError = ref('')
@@ -157,6 +176,7 @@ onMounted(loadForms)
     <div class="actions">
       <button @click="openCreate(false)">Создать опрос</button>
       <button @click="openCreate(true)">Создать тест</button>
+      <button v-if="aiLimits?.enabled" @click="aiOpen = true">{{ aiText.title }}</button>
     </div>
     <div class="filters">
       <label>Тип <select v-model="typeFilter"><option value="all">Все типы</option><option value="survey">Опросы</option><option value="test">Тесты</option></select></label>
@@ -199,5 +219,6 @@ onMounted(loadForms)
       <div class="actions"><button :disabled="deleting" @click="confirmDelete">{{ deleting ? 'Удаляем…' : 'Удалить' }}</button><button autofocus :disabled="deleting" @click="closeDelete">Отмена</button></div>
     </dialog>
   </section>
+  <AiGenerateDialog v-if="aiOpen" :limits="aiLimits" @limits="aiLimits = $event" @close="aiOpen = false" @created="aiCreated" />
   <MessageDialog ref="messageDialog" />
 </template>

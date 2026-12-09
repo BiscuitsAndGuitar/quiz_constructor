@@ -1,4 +1,5 @@
 <script setup>
+import { isAdmin } from '../utils/access.js'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
 import FormCodeInput from './FormCodeInput.vue'
@@ -27,7 +28,7 @@ async function logout() {
         <RouterLink to="/register">Регистрация</RouterLink>
       </template>
       <template v-else>
-        <template v-if="auth.user.is_admin"><RouterLink to="/admin">Администрирование</RouterLink></template>
+        <template v-if="isAdmin(auth.user)"><RouterLink to="/admin">Администрирование</RouterLink></template>
         <template v-else-if="auth.user.is_author">
           <RouterLink to="/my/forms">Мои опросы и тесты</RouterLink>
           <RouterLink to="/library">Библиотека блоков</RouterLink>

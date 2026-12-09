@@ -51,3 +51,11 @@ test('Администратор открывает редактор и стат
   assert.equal(accessMessage({ is_author: true }, { formManager: true }), '')
   assert.equal(accessMessage({ is_author: false }, { formManager: true }), 'Доступ только для составителя')
 })
+
+import { isAdmin } from './access.js'
+test('Общая проверка администратора: гость и три роли', () => {
+  assert.equal(isAdmin(null), false)
+  assert.equal(isAdmin({ is_author: true }), false)
+  assert.equal(isAdmin({ is_author: false, is_admin: false }), false)
+  assert.equal(isAdmin({ is_admin: true }), true)
+})

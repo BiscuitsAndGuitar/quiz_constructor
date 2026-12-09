@@ -1,8 +1,10 @@
 import { safeRedirect } from './attempt.js'
 
+export function isAdmin(user) { return !!user?.is_admin }
+
 export function userRole(user) {
   if (!user) return 'guest'
-  if (user.is_admin) return 'admin'
+  if (isAdmin(user)) return 'admin'
   return user.is_author ? 'author' : 'participant'
 }
 

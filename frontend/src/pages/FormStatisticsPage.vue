@@ -1,4 +1,5 @@
 <script setup>
+import { isAdmin } from '../utils/access.js'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
@@ -128,7 +129,7 @@ watch(() => route.params.id, async id => {
     <div v-else-if="errorText" role="alert"><p>{{ errorText }}</p><button @click="loadStatistics">Повторить</button></div>
     <template v-else-if="stats">
       <h1>Статистика: {{ stats.form.title }}</h1>
-      <RouterLink v-if="auth.user?.is_admin" to="/admin/forms">К списку</RouterLink>
+      <RouterLink v-if="isAdmin(auth.user)" to="/admin/forms">К списку</RouterLink>
       <RouterLink :to="`/forms/${route.params.id}/edit`">Открыть форму</RouterLink>
       <nav class="actions statistics-tabs" aria-label="Разделы статистики">
         <button :aria-pressed="tab === 'summary'" @click="selectTab('summary')">Сводка</button>

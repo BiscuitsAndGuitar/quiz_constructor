@@ -1,4 +1,7 @@
 <script setup>
+import { aiText } from '../utils/ai.js'
+import { useAiNoticeStore } from '../stores/aiNotice.js'
+import { isAdmin } from '../utils/access.js'
 import { useAuthStore } from '../stores/auth.js'
 import { computed, onBeforeUnmount, ref, toRaw, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
@@ -228,7 +231,9 @@ async function copyLink() {
   copyNoticeTimer = setTimeout(() => { copiedLink.value = false }, 3000)
 }
 
-watch(() => route.params.id, loadForm, { immediate: true })
+const aiNoticeStore = useAiNoticeStore()
+const aiNotice = ref(null)
+watch(() => route.params.id, id => { aiNotice.value = aiNoticeStore.take(id); loadForm(id) }, { immediate: true })
 </script>
 
 <template>
@@ -238,6 +243,10 @@ watch(() => route.params.id, loadForm, { immediate: true })
     <p v-if="loading" role="status">Загрузка…</p>
     <template v-else>
       <h1>{{ form?.is_test ? 'Конструктор теста' : 'Конструктор опроса' }}</h1>
+      <div v-if="aiNotice" role="status">
+        <div class="message-heading"><p>{{ aiText.created }}</p><button type="button" :aria-label="aiText.close" @click="aiNotice = null">×</button></div>
+        <ul v-if="aiNotice.warnings.length"><li v-for="(warning, index) in aiNotice.warnings" :key="index">{{ warning }}</li></ul>
+      </div>
       <p v-if="errorMessage" role="alert" class="error">{{ errorMessage }}</p>
       <button v-if="!form" @click="loadForm(route.params.id)">Повторить</button>
       <template v-else>
@@ -245,21 +254,21 @@ watch(() => route.params.id, loadForm, { immediate: true })
           <p role="status">Форма опубликована и не редактируется</p>
           <div class="actions"><a :href="publicLink">{{ publicLink }}</a><button type="button" @click="copyLink">Копировать</button>
             <span v-if="copiedLink" role="status">Скопировано</span>
-            <button type="button" :disabled="busy" v-if="!auth.user?.is_admin" @click="createCopy">Создать копию для редактирования</button>
+            <button type="button" :disabled="busy" v-if="!isAdmin(auth.user)" @click="createCopy">Создать копию для редактирования</button>
           </div>
         </div>
         <form novalidate @submit.prevent="save">
           <div class="editor-toolbar">
-            <p v-if="auth.user?.is_admin && !readOnly" class="blocked-banner">Вы редактируете чужой черновик: вы вошли как администратор</p>
+            <p v-if="isAdmin(auth.user) && !readOnly" class="blocked-banner">Вы редактируете чужой черновик: вы вошли как администратор</p>
             <p v-if="form.is_blocked" class="blocked-banner" role="alert">Форма заблокирована администратором: {{ form.block_reason }}</p>
             <div class="field"><label for="form-title">Название</label><input id="form-title" v-model="form.title" :disabled="busy || readOnly"></div>
             <button v-if="!readOnly" :disabled="busy">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</button>
-            <button v-if="!readOnly" type="button" :disabled="busy" v-show="!auth.user?.is_admin" @click="publish">{{ publishing ? 'Публикуем…' : 'Опубликовать' }}</button>
+            <button v-if="!readOnly" type="button" :disabled="busy" v-show="!isAdmin(auth.user)" @click="publish">{{ publishing ? 'Публикуем…' : 'Опубликовать' }}</button>
             <button type="button" :disabled="busy" @click="previewOpen = true">Предпросмотр</button>
             <RouterLink v-if="form.is_published" :to="`/forms/${form.id}/stats`">Статистика</RouterLink>
             <span v-if="dirty" role="status">Есть несохранённые изменения</span>
             <span v-else-if="saved && !readOnly" role="status">Сохранено</span>
-            <RouterLink :to="auth.user?.is_admin ? '/admin/forms' : '/my/forms'">К списку</RouterLink>
+            <RouterLink :to="isAdmin(auth.user) ? '/admin/forms' : '/my/forms'">К списку</RouterLink>
           </div>
           <div class="actions collapse-actions">
             <button type="button" @click="collapsed = collapseAllSections(form)">Свернуть всё</button>
@@ -268,14 +277,14 @@ watch(() => route.params.id, loadForm, { immediate: true })
           <fieldset :disabled="busy">
             <FormSettings :read-only="readOnly" :form="form" :collapsed="collapsed.has(settingsSection)" @toggle="collapsed = toggleCollapsed(collapsed, settingsSection)" />
             <BlockEditor v-for="(block, index) in form.blocks" :key="block.key" :blocks="form.blocks" :index="index"
-              :admin="!!auth.user?.is_admin" :numbers="numbers[index]" :is-test="form.is_test" :disabled="busy" :read-only="readOnly"
+              :admin="isAdmin(auth.user)" :numbers="numbers[index]" :is-test="form.is_test" :disabled="busy" :read-only="readOnly"
               :collapsed="collapsed" @toggle="collapsed = toggleCollapsed(collapsed, $event)"
               @error="showMessage"
               @save-library="libraryBlock = block"
               @remove="deleteBlock(index)" @move="applyMove(moveBlock(form.blocks, index, $event))"
               @move-question="(questionIndex, direction) => applyMove(moveQuestion(form.blocks, index, questionIndex, direction))" />
             <button v-if="!readOnly" type="button" @click="form.blocks = addBlock(form.blocks, newBlock())">Добавить блок</button>
-            <button v-if="!readOnly" type="button" v-show="!auth.user?.is_admin" @click="libraryPickerOpen = true">Добавить из библиотеки</button>
+            <button v-if="!readOnly" type="button" v-show="!isAdmin(auth.user)" @click="libraryPickerOpen = true">Добавить из библиотеки</button>
             <GradingScaleEditor v-if="form.is_test" :read-only="readOnly" :scale="form.grading_scale" :collapsed="collapsed.has(gradingSection)" @toggle="collapsed = toggleCollapsed(collapsed, gradingSection)" />
             <p v-if="form.is_test" class="total-points">Всего баллов: {{ totalPoints(form) }}</p>
           </fieldset>

@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { listUsers, blockForm, transferForm, copyForAuthor } from '../api/admin.js'
-import { pagination } from '../utils/admin.js'
+import { pagination, userListParams } from '../utils/admin.js'
 import MessageDialog from './MessageDialog.vue'
 const props = defineProps({ mode: String, form: Object })
 const emit = defineEmits(['close', 'saved'])
@@ -14,7 +14,7 @@ async function load() {
   const current = ++generation
   loading.value = true; failed.value = false
   try {
-    const data = await listUsers({ role: 'author', is_blocked: false, include_deleted: false, query: search.value.trim(), limit: 50, offset: offset.value })
+    const data = await listUsers(userListParams({ role: 'author', is_blocked: false, query: search.value, offset: offset.value }))
     if (current !== generation) return
     users.value = data.items.filter(user => !user.is_blocked && !user.is_deleted && user.role === 'author')
     total.value = data.total

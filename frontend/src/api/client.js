@@ -21,6 +21,9 @@ export async function request(path, { method = 'GET', body, token, headers: extr
   if (!response.ok) {
     const error = new Error(typeof data?.detail === 'string' ? data.detail : 'Не удалось выполнить запрос')
     error.status = response.status
+    error.body = data
+    error.limit = data?.limit
+    error.used = data?.used
     error.detail = data?.detail
     error.problems = data?.problems
     error.missing_question_ids = data?.missing_question_ids
