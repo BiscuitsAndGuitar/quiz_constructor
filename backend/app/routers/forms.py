@@ -1,3 +1,5 @@
+from app.config import settings
+from app.services.ai_client import get_ai_client
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
@@ -14,11 +16,13 @@ router = APIRouter(tags=["Опросы и тесты"])
 
 
 @router.post("/forms/{id}/publish", response_model=FormPublished)
-def publish_form(form: Form = Depends(get_owned_form), db: Session = Depends(get_db)):
+def publish_form(form: Form = Depends(get_owned_form), db: Session = Depends(get_db), client=Depends(get_ai_client)):
     try:
-        return forms_service.publish_form(db, form)
+        return forms_service.publish_form(db, form, client, settings)
     except forms_service.PublishedFormError as error:
         raise HTTPException(status_code=409, detail=str(error)) from None
+    except forms_service.ModerationRejectedError as error:
+        return JSONResponse(status_code=422, content={"detail": str(error), "reason": error.reason})
     except forms_service.PublicationError as error:
         return JSONResponse(status_code=422, content={"detail": str(error), "problems": error.problems})
 

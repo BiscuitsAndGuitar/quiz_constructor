@@ -24,22 +24,44 @@ class PublicationError(Exception):
         super().__init__("Форма не прошла проверку")
 
 
-def publish_form(db: Session, form: Form) -> dict:
+class ModerationRejectedError(Exception):
+    def __init__(self, reason):
+        self.reason = reason
+        super().__init__("ИИ не пропустил форму")
+
+
+def publish_form(db: Session, form: Form, client, config) -> dict:
+    from app.services.ai_moderation import form_text, moderate_form
     try:
-        # Сохранение и публикация используют одну блокировку строки формы.
         db.refresh(form, with_for_update=True)
         if form.is_published:
             raise PublishedFormError("Форма уже опубликована")
-        problems = publication_problems(build_form_response(db, form))
+        snapshot = build_form_response(db, form)
+        problems = publication_problems(snapshot)
         if problems:
             raise PublicationError(problems)
+        form_id, author_id = form.id, form.author_id
+        text = form_text(snapshot)
+        # Отпускаем блокировку на время сети. Затем проверяем и состояние, и снимок:
+        # сохранение черновика во время проверки не должно обойти проверку ИИ.
+        db.commit()
+        result = moderate_form(db, author_id, form_id, snapshot['is_test'], text, client, config)
+        if result.status == 'rejected':
+            raise ModerationRejectedError(result.reason)
+        form = db.scalar(select(Form).where(Form.id == form_id).with_for_update()
+                         .execution_options(populate_existing=True))
+        if form is None or form.is_published:
+            raise PublishedFormError("Форма удалена или уже опубликована")
+        if form.author_id != author_id or build_form_response(db, form) != snapshot:
+            raise PublishedFormError("Форма изменена во время проверки. Повторите публикацию")
         form.is_published = True
+        form.is_ai_unchecked = result.status == 'unavailable'
         form.published_at = datetime.now(timezone.utc).replace(tzinfo=None)
         db.flush()
-        result = {"id": form.id, "is_published": True, "published_at": form.published_at,
-                  "public_code": form.public_code}
+        response = {"id": form.id, "is_published": True, "published_at": form.published_at,
+                    "public_code": form.public_code, "is_ai_unchecked": form.is_ai_unchecked}
         db.commit()
-        return result
+        return response
     except Exception:
         db.rollback()
         raise
@@ -56,7 +78,7 @@ def list_forms(db: Session, author_id: int) -> list[dict]:
     )
     return [
         {"id": form.id, "is_test": form.is_test, "title": form.title,
-         "is_published": form.is_published, "requires_login": form.requires_login,
+         "is_ai_unchecked": form.is_ai_unchecked, "is_published": form.is_published, "requires_login": form.requires_login,
          "public_code": form.public_code, "attempts_count": count, "is_blocked": form.is_blocked, "block_reason": form.block_reason,
          "created_at": form.created_at, "published_at": form.published_at}
         for form, count in rows
@@ -93,7 +115,7 @@ def build_form_response(db: Session, form: Form) -> dict:
     blocks = db.scalars(select(Block).where(Block.form_id == form.id).order_by(Block.position, Block.id)).all()
     result = {field: getattr(form, field) for field in FormSettings.model_fields}
     result.update({
-        "id": form.id, "is_test": form.is_test, "is_published": form.is_published,
+        "id": form.id, "is_test": form.is_test, "is_ai_unchecked": form.is_ai_unchecked, "is_published": form.is_published,
         "public_code": form.public_code, "is_blocked": form.is_blocked, "block_reason": form.block_reason,
         "blocks": read_blocks(db, blocks, form.is_test),
     })

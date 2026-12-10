@@ -11,6 +11,7 @@ class UserCounts(BaseModel):
 
 
 class FormCounts(BaseModel):
+    ai_unchecked: int
     surveys: int
     tests: int
     drafts: int

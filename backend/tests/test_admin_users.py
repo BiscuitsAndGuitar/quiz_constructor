@@ -38,7 +38,7 @@ def test_migration_and_dictionary(db_session):
     codes = {'create_user', 'block_user', 'unblock_user', 'delete_user', 'change_user_role',
              'reset_user_password', 'block_form', 'unblock_form', 'transfer_form', 'copy_form_for_author',
              'edit_draft_form', 'delete_form', 'view_attempt_details', 'delete_library_block', 'make_library_block_private'}
-    assert set(db_session.scalars(select(AdminActionType.code))) == codes
+    assert set(db_session.scalars(select(AdminActionType.code))) == codes | {'ai_check_form', 'approve_form_ai'}
     migration = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'alembic/versions/0004_admin_users.py'))
     connection = db_session.connection()
     savepoint = connection.begin_nested()

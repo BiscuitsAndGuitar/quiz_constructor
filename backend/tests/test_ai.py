@@ -96,6 +96,7 @@ def test_success(client, db_session, users, ai, is_test):
         assert questions[1]['allow_partial_scoring'] is True
         assert questions[2]['correct_text_answers'] == ['Москва']
         assert saved['grading_scale'] == []
+    ai.answers = ['{"allowed":true,"reason":""}']
     assert client.post(f'/forms/{form.id}/publish', headers=headers(users[0])).status_code == 200
     row = logs(db_session)[0]
     assert row.is_success and row.form_id == form.id and row.error_text is None
@@ -255,7 +256,7 @@ def test_limits_count_all_types_and_only_this_user(client, db_session, users, ai
         db_session.add(AiRequest(user_id=uid, request_type_id=db_session.scalar(select(AiRequestType.id).where(AiRequestType.code == code)),
             is_success=False, error_text='Ошибка', duration_ms=0, details='Проверка', created_at=datetime.utcnow() - timedelta(hours=age)))
     db_session.commit()
-    assert client.get('/ai/limits', headers=headers(users[0])).json() == {'enabled': True, 'daily_limit': 3, 'used': 2, 'remaining': 1}
+    assert client.get('/ai/limits', headers=headers(users[0])).json() == {'enabled': True, 'daily_limit': 3, 'used': 1, 'remaining': 2}
 
 
 @pytest.mark.parametrize('change', ['unknown-list', 'no-options', 'nine-options', 'zero-questions', 'no-text-answer', 'fractional-points'])

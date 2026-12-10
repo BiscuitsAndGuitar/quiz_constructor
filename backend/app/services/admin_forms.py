@@ -11,12 +11,12 @@ def author_data(user):
     return {'id': user.id, 'name': user.name, 'email': user.email, 'is_deleted': user.is_deleted}
 
 
-def list_forms(db, *, query=None, is_test=None, is_published=None, is_blocked=None,
+def list_forms(db, *, query=None, is_test=None, is_published=None, is_blocked=None, is_ai_unchecked=None,
                author_id=None, limit=50, offset=0):
     count = select(func.count(Attempt.id)).where(Attempt.form_id == Form.id).correlate(Form).scalar_subquery()
     statement = select(Form, User, count).join(User, User.id == Form.author_id)
     for column, value in [(Form.is_test, is_test), (Form.is_published, is_published),
-                          (Form.is_blocked, is_blocked), (Form.author_id, author_id)]:
+                          (Form.is_blocked, is_blocked), (Form.is_ai_unchecked, is_ai_unchecked), (Form.author_id, author_id)]:
         if value is not None:
             statement = statement.where(column == value)
     if query:
@@ -27,7 +27,7 @@ def list_forms(db, *, query=None, is_test=None, is_published=None, is_blocked=No
     items = []
     for form, author, attempts_count in rows:
         item = {field: getattr(form, field) for field in ('id', 'is_test', 'title', 'is_published',
-                'is_blocked', 'block_reason', 'public_code', 'created_at', 'published_at')}
+                'is_ai_unchecked', 'is_blocked', 'block_reason', 'public_code', 'created_at', 'published_at')}
         item.update(author=author_data(author), attempts_count=attempts_count)
         items.append(item)
     return {'total': total, 'items': items}
@@ -101,6 +101,38 @@ def change_form(db, admin_id, id, action, *, reason=None, author_id=None):
             result = {'id': form.id, 'is_blocked': form.is_blocked, 'block_reason': form.block_reason}
         db.commit()
         return result
+    except Exception:
+        db.rollback()
+        raise
+
+
+def moderate_or_approve(db, admin_id, id, *, client=None, config=None, approve=False):
+    from app.services.ai_moderation import moderate_form, form_text
+    from app.services.forms import build_form_response
+    try:
+        form = get_form(db, id)
+        if not form.is_ai_unchecked or (not approve and not form.is_published):
+            raise AdminUserError(409, 'Форма не требует проверки ИИ')
+        if not approve:
+            text, is_test = form_text(build_form_response(db, form)), form.is_test
+            db.commit()
+            result = moderate_form(db, admin_id, id, is_test, text, client, config)
+            if result.status in {'disabled', 'unavailable'}:
+                raise AdminUserError(503, 'Сервис ИИ отключён или недоступен')
+            form = get_form(db, id)
+            if not form.is_ai_unchecked or not form.is_published:
+                raise AdminUserError(409, 'Форма не требует проверки ИИ')
+            allowed = result.status == 'allowed'
+            form.is_ai_unchecked = not allowed
+            record_action(db, admin_id, 'ai_check_form', target_form_id=id,
+                          details='разрешено' if allowed else f'нарушение: {result.reason}')
+            response = {'id': id, 'is_ai_unchecked': form.is_ai_unchecked, 'allowed': allowed, 'reason': result.reason}
+        else:
+            form.is_ai_unchecked = False
+            record_action(db, admin_id, 'approve_form_ai', target_form_id=id, details='Ручное одобрение формы')
+            response = {'id': id, 'is_ai_unchecked': False}
+        db.commit()
+        return response
     except Exception:
         db.rollback()
         raise

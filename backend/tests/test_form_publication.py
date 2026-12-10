@@ -41,7 +41,7 @@ def test_publish_and_lock_editing(client, db_session, users, is_test):
     url = f"/forms/{form['id']}"
     response = client.post(url + "/publish", headers=headers(users[0]))
     assert response.status_code == 200, response.text
-    assert set(response.json()) == {"id", "is_published", "published_at", "public_code"}
+    assert set(response.json()) == {"id", "is_published", "published_at", "public_code", "is_ai_unchecked"}
     assert response.json()["is_published"] is True
     assert before <= datetime.fromisoformat(response.json()["published_at"]) <= datetime.now(timezone.utc).replace(tzinfo=None)
     assert response.json()["public_code"] == form["public_code"]

@@ -237,7 +237,7 @@ def test_summary_and_journal(client, db_session, users, administrator):
     assert client.post(f'/admin/forms/{form["id"]}/block', headers=auth, json={'reason': 'Причина'}).status_code == 200
     result = summary(db_session, now)
     assert result == {'users': {'participants': 1, 'authors': 1, 'admins': 1, 'blocked': 1, 'deleted': 1},
-        'forms': {'surveys': 1, 'tests': 1, 'drafts': 1, 'published': 1, 'blocked': 1},
+        'forms': {'surveys': 1, 'tests': 1, 'drafts': 1, 'published': 1, 'blocked': 1, 'ai_unchecked': 0},
         'attempts': {'total': 2, 'finished': 1, 'last_7_days': 1}, 'library_blocks': 1}
     assert client.get('/admin/summary', headers=auth).status_code == 200
     assert client.get(f'/attempts/{new["attempt"]["id"]}/details', headers=auth).status_code == 200

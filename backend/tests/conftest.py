@@ -71,3 +71,13 @@ def client(db_session):
             yield test_client
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture(autouse=True)
+def disable_real_ai(monkeypatch):
+    from app.config import settings
+    import httpx
+    monkeypatch.setattr(settings, "AI_ENABLED", False)
+    def no_network(*args, **kwargs):
+        raise AssertionError("Тесты не должны обращаться к сети")
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", no_network)

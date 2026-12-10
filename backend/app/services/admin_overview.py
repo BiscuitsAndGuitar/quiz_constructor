@@ -18,6 +18,7 @@ def summary(db, now=None):
                   'deleted': count(User, User.is_deleted.is_(True))},
         'forms': {'surveys': count(Form, Form.is_test.is_(False)), 'tests': count(Form, Form.is_test.is_(True)),
                   'drafts': count(Form, Form.is_published.is_(False)), 'published': count(Form, Form.is_published.is_(True)),
+                  'ai_unchecked': count(Form, Form.is_published.is_(True), Form.is_ai_unchecked.is_(True)),
                   'blocked': count(Form, Form.is_blocked.is_(True))},
         'attempts': {'total': count(Attempt), 'finished': count(Attempt, Attempt.finished_at.is_not(None)),
                      'last_7_days': count(Attempt, Attempt.started_at >= now - timedelta(days=7), Attempt.started_at <= now)},

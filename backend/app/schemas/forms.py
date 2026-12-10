@@ -146,6 +146,7 @@ class FormCreated(BaseModel):
 
 
 class FormResponse(FormSettings):
+    is_ai_unchecked: bool
     is_blocked: bool
     block_reason: str | None
     id: int
@@ -157,6 +158,7 @@ class FormResponse(FormSettings):
 
 
 class FormListItem(BaseModel):
+    is_ai_unchecked: bool
     is_blocked: bool
     block_reason: str | None
     id: int
@@ -171,6 +173,7 @@ class FormListItem(BaseModel):
 
 
 class FormPublished(BaseModel):
+    is_ai_unchecked: bool
     id: int
     is_published: bool
     published_at: datetime
