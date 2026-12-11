@@ -1,7 +1,7 @@
 <script setup>
 import AiGenerateDialog from '../components/AiGenerateDialog.vue'
 import { getAiLimits } from '../api/ai.js'
-import { aiText } from '../utils/ai.js'
+import { aiText, moderationText, hasAiUnchecked } from '../utils/ai.js'
 import { useAiNoticeStore } from '../stores/aiNotice.js'
 
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
@@ -191,7 +191,7 @@ onMounted(loadForms)
         <tbody>
           <tr v-for="form in visibleForms" :key="form.id">
             <td>{{ form.title }} <span v-if="form.is_blocked" class="blocked-badge" :title="form.block_reason">⚠ Заблокирована</span></td><td>{{ form.is_test ? 'Тест' : 'Опрос' }}</td>
-            <td>{{ form.is_published ? 'Опубликован' : 'Черновик' }}</td><td>{{ form.requires_login ? 'Авторизованным' : 'Всем' }}</td>
+            <td>{{ form.is_published ? 'Опубликован' : 'Черновик' }} <span v-if="hasAiUnchecked(form)" :title="moderationText.tooltip">⚠ {{ moderationText.badge }}</span></td><td>{{ form.requires_login ? 'Авторизованным' : 'Всем' }}</td>
             <td>{{ form.attempts_count }}</td><td>{{ formatDate(form.created_at) }}</td>
             <td><div class="actions">
               <RouterLink :to="`/forms/${form.id}/edit`">{{ form.is_published ? 'Открыть' : 'Редактировать' }}</RouterLink>

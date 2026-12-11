@@ -1,5 +1,5 @@
 <script setup>
-import { aiText } from '../utils/ai.js'
+import { aiText, moderationText, hasAiUnchecked, publicationError } from '../utils/ai.js'
 import { useAiNoticeStore } from '../stores/aiNotice.js'
 import { isAdmin } from '../utils/access.js'
 import { useAuthStore } from '../stores/auth.js'
@@ -55,6 +55,7 @@ const numbers = computed(() => questionNumbers(form.value?.blocks || []))
 
 async function confirmLeave() {
   if (!auth.token) return true
+  if (publishing.value) return false
   if (!dirty.value) return true
   return leaveDialog.value.ask({ title: 'Несохранённые изменения',
     message: 'Несохранённые изменения будут потеряны. Сохраните их',
@@ -184,13 +185,14 @@ async function save() {
 async function publish() {
   if (busy.value || readOnly.value) return
   if (dirty.value) { showMessage('Сначала сохраните изменения'); return }
-  if (!await publishDialog.value.ask({ title: 'Опубликовать форму?',
-    message: 'После публикации форму нельзя редактировать. Для изменений нужно создать копию. Опубликовать?',
-    confirmText: 'Опубликовать' })) return
   const id = route.params.id
   publishing.value = true
   try {
+    if (!await publishDialog.value.ask({ title: 'Опубликовать форму?',
+      message: 'После публикации форму нельзя редактировать. Для изменений нужно создать копию. Опубликовать?',
+      confirmText: 'Опубликовать', busyMessage: `${moderationText.waiting} ${moderationText.duration}` })) return
     const result = await publishForm(id)
+    publishDialog.value.complete()
     if (route.params.id === id) {
       Object.assign(form.value, result)
       saved.value = false
@@ -205,13 +207,15 @@ async function publish() {
     }
   } catch (error) {
     if (route.params.id === id) {
-      const detail = error.problems?.length ? error.problems : (error.detail ?? error.message)
-      collapsed.value = expandForErrors(collapsed.value, detail)
-      messageDialog.value.show(detail, 'Не удалось опубликовать форму')
+      publishDialog.value.complete()
+      if (error.handled) return
+      const message = publicationError(error)
+      collapsed.value = expandForErrors(collapsed.value, message.lines)
+      messageDialog.value.show(message.lines, message.title)
       if (error.status === 409) await loadForm(id)
       if (error.status === 401) router.replace({ path: '/login', query: { redirect: route.fullPath } })
     }
-  } finally { publishing.value = false }
+  } finally { publishDialog.value?.complete(); publishing.value = false }
 }
 
 async function createCopy() {
@@ -247,6 +251,7 @@ watch(() => route.params.id, id => { aiNotice.value = aiNoticeStore.take(id); lo
         <div class="message-heading"><p>{{ aiText.created }}</p><button type="button" :aria-label="aiText.close" @click="aiNotice = null">×</button></div>
         <ul v-if="aiNotice.warnings.length"><li v-for="(warning, index) in aiNotice.warnings" :key="index">{{ warning }}</li></ul>
       </div>
+      <p v-if="hasAiUnchecked(form)" role="status">{{ moderationText.banner }}</p>
       <p v-if="errorMessage" role="alert" class="error">{{ errorMessage }}</p>
       <button v-if="!form" @click="loadForm(route.params.id)">Повторить</button>
       <template v-else>

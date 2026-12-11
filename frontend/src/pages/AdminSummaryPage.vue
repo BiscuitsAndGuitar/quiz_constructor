@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { moderationText } from '../utils/ai.js'
 import { getSummary } from '../api/admin.js'
 import MessageDialog from '../components/MessageDialog.vue'
 const router = useRouter()
@@ -34,6 +35,7 @@ onMounted(load)
       <dt>Опросы</dt><dd>{{ data.forms.surveys }}</dd><dt>Тесты</dt><dd>{{ data.forms.tests }}</dd>
       <dt>Черновики</dt><dd>{{ data.forms.drafts }}</dd><dt>Опубликованные</dt><dd>{{ data.forms.published }}</dd>
       <dt>Заблокированные</dt><dd>{{ data.forms.blocked }}</dd>
+      <dt>{{ moderationText.summary }}</dt><dd><RouterLink to="/admin/forms?is_ai_unchecked=true">{{ data.forms.ai_unchecked }}</RouterLink></dd>
     </dl></section>
     <section><h3>Попытки</h3><dl>
       <dt>Всего</dt><dd>{{ data.attempts.total }}</dd><dt>Завершённые</dt><dd>{{ data.attempts.finished }}</dd>

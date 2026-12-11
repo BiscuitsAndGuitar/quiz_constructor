@@ -44,7 +44,7 @@ export function adminListParams(kind, filters = {}) {
   const { limit, offset, query } = userListParams(filters)
   const result = { limit, offset }
   if (kind !== 'actions' && query) result.query = query
-  const booleanFields = kind === 'forms' ? ['is_test', 'is_published', 'is_blocked'] : kind === 'library' ? ['is_test', 'is_public'] : []
+  const booleanFields = kind === 'forms' ? ['is_test', 'is_published', 'is_blocked', 'is_ai_unchecked'] : kind === 'library' ? ['is_test', 'is_public'] : []
   for (const key of booleanFields) {
     if (filters[key] === true || filters[key] === 'true') result[key] = true
     if (filters[key] === false || filters[key] === 'false') result[key] = false

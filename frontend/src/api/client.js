@@ -24,6 +24,7 @@ export async function request(path, { method = 'GET', body, token, headers: extr
     error.body = data
     error.limit = data?.limit
     error.used = data?.used
+    error.reason = data?.reason
     error.detail = data?.detail
     error.problems = data?.problems
     error.missing_question_ids = data?.missing_question_ids

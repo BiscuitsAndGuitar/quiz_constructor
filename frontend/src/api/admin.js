@@ -25,3 +25,6 @@ export const makeLibraryPrivate = id => call(`/admin/library/${id}/make-private`
 export const deleteAdminLibrary = id => call(`/admin/library/${id}`, { method: 'DELETE' })
 export const listActions = params => call(`/admin/actions?${new URLSearchParams(params)}`)
 export const getActionTypes = () => call('/admin/action-types')
+
+export const aiCheckForm = id => call(`/admin/forms/${id}/ai-check`, { method: 'POST' })
+export const approveFormAi = id => call(`/admin/forms/${id}/approve-ai`, { method: 'POST' })

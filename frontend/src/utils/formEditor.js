@@ -55,7 +55,7 @@ export function prepareFormForEditor(form) {
 
 export function formSavePayload(form) {
   // Все полученные настройки сохраняются, включая пока скрытые в интерфейсе.
-  const { id, is_test, is_published, public_code, ...editable } = form
+  const { id, is_test, is_published, public_code, is_ai_unchecked, ...editable } = form
   // После перемещения внутри массивов могут оставаться Vue-прокси; тело API — обычный JSON.
   const payload = JSON.parse(JSON.stringify(editable))
   for (const block of payload.blocks) block.title = block.title?.trim() || null
