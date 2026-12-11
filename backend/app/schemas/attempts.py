@@ -38,6 +38,8 @@ class AttemptStart(BaseModel):
 
 
 class SurveyResult(BaseModel):
+    ai_review_enabled: bool
+    ai_review: str | None
     attempt_id: int
     is_test: Literal[False]
     finished_early: bool
@@ -46,6 +48,8 @@ class SurveyResult(BaseModel):
 
 
 class TestResult(BaseModel):
+    ai_review_enabled: bool
+    ai_review: str | None
     attempt_id: int
     is_test: Literal[True]
     finished_early: Literal[False]
@@ -74,3 +78,9 @@ class HistoryItem(BaseModel):
     max_score: int | None
     percent: float | None
     grade: str | None
+
+
+class AiReviewResponse(BaseModel):
+    review: str
+    created_at: datetime
+    is_new: bool

@@ -1,3 +1,11 @@
+from fastapi.responses import JSONResponse
+from app.config import settings
+from app.dependencies import owned_review_attempt
+from app.schemas.attempts import AiReviewResponse
+from app.services.ai_client import get_ai_client, AiUnavailableError
+from app.services.ai_json import AiFormatError
+from app.services.ai_limits import AiLimitError
+from app.services.ai_review import create_review
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
@@ -28,3 +36,15 @@ def result(attempt=Depends(owned_attempt), db: Session = Depends(get_db)):
 @router.get("/my/attempts", response_model=list[HistoryItem])
 def history(user=Depends(require_participant), db: Session = Depends(get_db)):
     return attempt_history(db, user.id)
+
+
+@router.post("/attempts/{id}/ai-review", response_model=AiReviewResponse)
+def ai_review(attempt=Depends(owned_review_attempt), db: Session = Depends(get_db), client=Depends(get_ai_client)):
+    try:
+        return create_review(db, attempt, client, settings)
+    except AiLimitError as error:
+        return JSONResponse(status_code=429, content=error.body)
+    except AiUnavailableError as error:
+        return JSONResponse(status_code=503, content={"detail": str(error)})
+    except AiFormatError:
+        return JSONResponse(status_code=502, content={"detail": "ИИ вернул неподходящий разбор. Попробуйте ещё раз"})

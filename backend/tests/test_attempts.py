@@ -103,7 +103,7 @@ def test_survey_required_finish_result_and_ownership(client, db_session, users):
     assert not list(db_session.scalars(select(AttemptAnswer).where(AttemptAnswer.attempt_id == started["attempt"]["id"])))
     assert db_session.get(Attempt, started["attempt"]["id"]).finished_at is None
     response = finish(client, started, [{"question_id": q1["id"], "option_ids": [q1["options"][0]["id"]]}])
-    assert response.json() == {"attempt_id": started["attempt"]["id"], "is_test": False, "finished_early": False, "message": "Спасибо!"}
+    assert response.json() == {"attempt_id": started["attempt"]["id"], "is_test": False, "finished_early": False, "message": "Спасибо!", "ai_review_enabled": False, "ai_review": None}
     result = client.get(url + '/result', headers=key).json()
     assert len(result["answers"]) == 2
     assert result["answers"][1]["selected_options"] == []

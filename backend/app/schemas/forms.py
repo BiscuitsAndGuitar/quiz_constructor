@@ -104,6 +104,7 @@ class FormSettings(FormTitle):
     shuffle_questions: StrictBool = False
     shuffle_answer_options: StrictBool = False
     show_correct_answers: StrictBool = False
+    allow_ai_review: StrictBool = False
     show_results_by_block: StrictBool = False
     completion_message: str | None = Field(default=None, max_length=1000)
 

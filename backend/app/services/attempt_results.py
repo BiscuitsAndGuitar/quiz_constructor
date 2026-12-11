@@ -1,6 +1,6 @@
 from sqlalchemy import func, select
 
-from app.models import Attempt, AttemptAnswer, AttemptAnswerChoice, Form, GradingScale
+from app.models import AttemptAiReview, Attempt, AttemptAnswer, AttemptAnswerChoice, Form, GradingScale
 from app.services.attempt_data import load_attempt_form
 from app.services.attempt_errors import AttemptError
 from app.services.scoring import completion_message, percent_score
@@ -50,6 +50,8 @@ def build_result(db, attempt, include_answers=False):
                  if rule["id"] == attempt.early_finish_rule_id), None)
     result = {"attempt_id": attempt.id, "is_test": form.is_test, "finished_early": bool(attempt.early_finish_rule_id),
               "message": completion_message(rule.get("message") if rule else None, grade.get("message") if grade else None, form.completion_message)}
+    result['ai_review_enabled'] = bool(form.is_test and form.allow_ai_review)
+    result['ai_review'] = db.scalar(select(AttemptAiReview.review_text).where(AttemptAiReview.attempt_id == attempt.id)) if result['ai_review_enabled'] else None
     if not form.is_test:
         if include_answers:
             result["answers"] = survey_answers(data, answers)

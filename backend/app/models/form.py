@@ -29,6 +29,7 @@ class Form(Base):
         default=False,
         server_default=false(),
     )
+    allow_ai_review: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     is_ai_unchecked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     public_code: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
     requires_login: Mapped[bool] = mapped_column(

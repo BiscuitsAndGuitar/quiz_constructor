@@ -142,3 +142,17 @@ def owned_attempt(id: int, request: Request, user: User | None = Depends(attempt
         raise HTTPException(status_code=404, detail="Попытка не найдена")
     check_attempt_owner(attempt, user, x_attempt_key)
     return attempt
+
+
+def owned_review_attempt(id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    # Здесь обязателен токен: ключ анонимной попытки не даёт права на ИИ-разбор.
+    attempt = db.get(Attempt, id) if 1 <= id <= 2147483647 else None
+    if attempt is None:
+        raise HTTPException(status_code=404, detail="Попытка не найдена")
+    if attempt.user_id is None:
+        raise HTTPException(status_code=403, detail="ИИ-разбор доступен только для прохождений, начатых после входа")
+    if attempt.user_id != user.id:
+        raise HTTPException(status_code=403, detail="Нет доступа к чужой попытке")
+    if user.role.code != PARTICIPANT:
+        raise HTTPException(status_code=403, detail="Составители не могут проходить формы")
+    return attempt

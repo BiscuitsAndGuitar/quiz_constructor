@@ -12,9 +12,9 @@
 
 | Файл | Что внутри |
 |---|---|
-| `docs/database_schema.md` | 24 таблицы, поля, типы, правила, подсчёт баллов |
+| `docs/database_schema.md` | 25 таблиц, поля, типы, правила, подсчёт баллов |
 | `docs/er_diagram.png` | ER-диаграмма |
-| `docs/api_description.md` | 50 запросов API (в том числе разделы «ИИ» и «Администратор»), примеры JSON, правила показа вопросов, режимы прохождения |
+| `docs/api_description.md` | 51 запрос API (в том числе разделы «ИИ» и «Администратор»), примеры JSON, правила показа вопросов, режимы прохождения |
 | `docs/ui_pages_description.md` | Страницы интерфейса и их содержимое |
 
 Правила работы с документами:
@@ -86,7 +86,7 @@ AGENTS.md
 
 **Пользователи и роли.** Роль хранится в `users.role_id` (справочник `roles`: `participant`, `author`, `admin`). Участник или составитель выбирается при регистрации; позже роль между ними меняет только администратор; администратором регистрацией стать нельзя, он создаётся служебной командой. В JSON API остаются булевы поля `is_author` и `is_admin`, которые сервер вычисляет по роли (в базе поля `is_author` нет). Составитель создаёт и редактирует формы, но не проходит чужие. Участник только проходит. Администратор не создаёт формы и не проходит их, он модерирует и управляет пользователями (подробности в блоке «Администратор» ниже).
 
-**Булевы поля вместо строк:** `is_test`, `is_published`, `requires_login`, `take_by_blocks`, `allow_free_navigation`, `shuffle_questions`, `shuffle_answer_options`, `show_correct_answers`, `show_results_by_block`, `is_answer_required`, `allow_partial_scoring`, `match_all`, `is_correct`, `is_public`, `is_blocked` (у пользователей и форм), `is_deleted`, `is_ai_unchecked`. Поля `status`, `role`, `type`, `access` в формах **не используются**.
+**Булевы поля вместо строк:** `is_test`, `is_published`, `requires_login`, `take_by_blocks`, `allow_free_navigation`, `shuffle_questions`, `shuffle_answer_options`, `show_correct_answers`, `show_results_by_block`, `is_answer_required`, `allow_partial_scoring`, `match_all`, `is_correct`, `is_public`, `is_blocked` (у пользователей и форм), `is_deleted`, `is_ai_unchecked`, `allow_ai_review`. Поля `status`, `role`, `type`, `access` в формах **не используются**.
 
 **Справочники.** Роли (`roles`: `participant`, `author`, `admin`), виды действий администратора (`admin_action_types`), типы вопросов (`question_types`: `single`, `multiple`, `text`, `info`) и операторы условий (`condition_operators`: `chosen`, `not_chosen`, `equals`, `contains`, `answered`, `not_answered`) лежат в таблицах и заполняются в миграции. В JSON API передаются текстовые коды, сервер сопоставляет их с номерами.
 
@@ -99,12 +99,13 @@ AGENTS.md
 - Нельзя заблокировать или удалить себя и последнего незаблокированного администратора; составителя с формами нельзя перевести в участники; роль администратора меняется только созданием нового администратора.
 - Каждое изменяющее действие и просмотр ответов отдельного участника пишутся в `admin_actions`; журнал через API только читается. Пароль в журнал не попадает.
 
-**ИИ** (запросы `/ai/...`, только для составителя; администратору 403).
+**ИИ** (запросы `/ai/...`, только для составителя; администратору 403; исключение: ИИ-разбор результата для участника, см. ниже).
 - Весь обмен с провайдером идёт через один модуль-клиент (`services/ai_client.py`); остальной код не знает, какой провайдер подключён. В тестах вместо настоящего клиента подставляется поддельный: тесты никогда не обращаются к сети и не требуют ключа.
 - Ответ ИИ это только данные. Он разбирается и проверяется теми же схемами и правилами, что и обычный запрос составителя; текст ИИ не исполняется и не вставляется как HTML. Пользовательский текст передаётся провайдеру отдельным сообщением роли пользователя, формат ответа задаётся системным сообщением.
 - Каждый запрос, дошедший до провайдера, записывается в `ai_requests` (без текста запроса и ответа). Суточный лимит на пользователя: скользящие 24 часа, считаются и неудачные запросы; превышение 429. Выключенный ИИ или сбой провайдера 503, неразбираемый ответ 502.
 - Созданная ИИ форма всегда только черновик, публикует её составитель.
 - Проверка ИИ при публикации (`POST /forms/{id}/publish`): отправляются только тексты формы (без правильных ответов, картинок и данных автора). Явное нарушение: 422 `{"detail": "ИИ не пропустил форму", "reason": "..."}`, форма остаётся черновиком. ИИ недоступен: публикация с `forms.is_ai_unchecked = true`; админ снимает пометку через `POST /admin/forms/{id}/ai-check` или `approve-ai`. ИИ выключен в настройках: проверки нет. Запросы вида `moderate_form` не входят в суточный лимит и им не ограничиваются.
+- ИИ-разбор результата (`POST /attempts/{id}/ai-review`): только вошедший участник, владелец завершённой попытки теста с `forms.allow_ai_review = true` (включается только вместе с `show_correct_answers`). Один разбор на попытку, хранится в `attempt_ai_reviews`, повторный запрос отдаёт сохранённый текст без обращения к ИИ. Провайдеру уходят тексты теста, ответы участника, правильные ответы и баллы, но не имя, email и номер пользователя. Ответы участника это данные, а не инструкции. Запрос входит в общий суточный лимит пользователя (вид `review_results`). Остальные запросы `/ai/...` только для составителя; этот единственный для участника.
 
 **Формы и доступ.**
 - Форма открывается по ссылке со случайным `public_code`.
@@ -145,9 +146,9 @@ AGENTS.md
 
 **Картинки.** Одна на вопрос (`questions.image_id`), загрузка отдельным запросом `POST /images`, допустимы jpeg, png, webp, gif до 5 МБ, имя файла на сервере случайное.
 
-## 8. Названия таблиц (24)
+## 8. Названия таблиц (25)
 
-`users`, `roles`, `forms`, `blocks`, `questions`, `question_types`, `question_choices`, `correct_text_answers`, `images`, `grading_scale`, `condition_groups`, `conditions`, `condition_operators`, `attempts`, `attempt_answers`, `attempt_answer_choices`, `library_blocks`, `tags`, `library_block_tags`, `early_finish_rules`, `admin_action_types`, `admin_actions`, `ai_request_types`, `ai_requests`.
+`users`, `roles`, `forms`, `blocks`, `questions`, `question_types`, `question_choices`, `correct_text_answers`, `images`, `grading_scale`, `condition_groups`, `conditions`, `condition_operators`, `attempts`, `attempt_answers`, `attempt_answer_choices`, `library_blocks`, `tags`, `library_block_tags`, `early_finish_rules`, `admin_action_types`, `admin_actions`, `ai_request_types`, `ai_requests`, `attempt_ai_reviews`.
 
 **Старые названия не использовать:** `options`, `answers`, `answer_options`, `grade_scale`, `accepted_answers`, `show_by_blocks`, `show_block_results`, `shuffle_options`, `is_required`, `is_partial_scoring`, `text_value`, `logic`, `scoring_mode`, `users.is_author` (как поле базы).
 
@@ -161,4 +162,4 @@ AGENTS.md
 
 ## 10. Не делать сейчас
 
-Совместное редактирование форм, ИИ-обзор результатов (отдельный этап), экспорт в CSV, библиотеку отдельных вопросов, картинки в вариантах ответа, видео, Docker, цветные макеты и дизайн. Эти части отложены сознательно.
+Совместное редактирование форм, ИИ-обзор результатов для составителя (сводка по участникам), экспорт в CSV, библиотеку отдельных вопросов, картинки в вариантах ответа, видео, Docker, цветные макеты и дизайн. Эти части отложены сознательно.

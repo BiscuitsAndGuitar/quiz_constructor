@@ -75,6 +75,11 @@ def validate_test_question(question: QuestionData, number: int) -> None:
 
 
 def validate_form(data: FormSave, is_test: bool) -> None:
+    if data.allow_ai_review:
+        if not is_test:
+            raise InvalidFormError("Это поле есть только у тестов")
+        if not data.show_correct_answers:
+            raise InvalidFormError("ИИ-разбор можно включить только вместе с показом правильных ответов")
     if data.max_attempts is not None and not 1 <= data.max_attempts <= 1000:
         raise InvalidFormError("Максимум попыток должен быть целым числом от 1 до 1000 или null")
     if data.time_limit_minutes is not None and not 1 <= data.time_limit_minutes <= 1440:
