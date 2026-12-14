@@ -44,6 +44,7 @@ export function totalPoints(form) {
 
 export function prepareFormForEditor(form) {
   const result = structuredClone(form)
+  if (result.is_test && !result.is_published) result.allow_ai_review ??= false
   if (result.is_test && !result.is_published) {
     if (!result.grading_scale?.length) result.grading_scale = defaultGradingScale()
     for (const block of result.blocks) {
@@ -74,7 +75,7 @@ export function formSavePayload(form) {
       }
     }
   } else {
-    for (const key of ['grading_scale', 'time_limit_minutes', 'shuffle_questions', 'show_correct_answers', 'show_results_by_block']) delete payload[key]
+    for (const key of ['allow_ai_review', 'grading_scale', 'time_limit_minutes', 'shuffle_questions', 'show_correct_answers', 'show_results_by_block']) delete payload[key]
     for (const block of payload.blocks) {
       for (const question of block.questions) {
         for (const key of ['points', 'allow_partial_scoring', 'correct_text_answers']) delete question[key]

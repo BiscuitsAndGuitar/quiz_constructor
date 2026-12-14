@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
+import { rememberFinishedResult } from '../utils/aiReview.js'
 import { finishAttempt } from '../api/attempts.js'
 import { loadAttempt, saveAttempt, removeAttempt } from '../utils/attemptStorage.js'
 import { visibleContent, finishAnswers, remainingMilliseconds } from '../utils/attempt.js'
@@ -54,10 +55,12 @@ async function finish(automatic = false) {
   }
   busy.value = true
   try {
-    await finishAttempt(attemptId, answers, auth.token)
+    const finishedToken = auth.token
+    const finished = await finishAttempt(attemptId, answers, finishedToken)
     try { removeAttempt(sessionStorage, attemptId) } catch { /* Результат уже сохранён на сервере. */ }
     // Ответ старого запроса не должен уводить пользователя с уже открытой другой страницы.
     if (unmounted || state.value?.id !== attemptId) return
+    rememberFinishedResult(attemptId, finishedToken, finished)
     await result()
   } catch (error) {
     if (unmounted || state.value?.id !== attemptId || error.handled) return

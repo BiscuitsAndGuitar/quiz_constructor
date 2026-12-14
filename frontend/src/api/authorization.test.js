@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '../stores/auth.js'
+import { saveAttemptAccess } from '../utils/attemptStorage.js'
 import { request, setUnauthorizedHandler } from './client.js'
 import { getMe, changePassword } from './auth.js'
 import { listForms } from './forms.js'
@@ -53,7 +54,7 @@ test('Общий клиент: сеть и 5xx не завершают сесс�
 test('Анонимные finish/result отправляют только X-Attempt-Key, их 401 не разлогинивает', async t => {
   const { auth, storage } = setup(t)
   auth.token = 'saved'; auth.user = { id: 1 }
-  storage.set('quiz_attempt_key_7', 'anonymous-key')
+  saveAttemptAccess(localStorage, 7, 'anonymous-key', '')
   globalThis.fetch = async (url, options) => {
     assert.equal(options.headers.Authorization, undefined)
     assert.equal(options.headers['X-Attempt-Key'], 'anonymous-key')
@@ -74,4 +75,20 @@ test('Гостевые публичная форма и старт не отпр
   await assert.rejects(getPublicForm('code'), error => !error.handled)
   await assert.rejects(startAttempt(1), error => !error.handled)
   assert.equal(auth.token, 'saved')
+})
+
+test('Попытки аккаунта и старые сохранённые ключи не вытесняют токен владельца', async t => {
+  const { storage } = setup(t)
+  storage.set('quiz_attempt_key_8', 'old-key')
+  saveAttemptAccess(localStorage, 9, 'account-key', 'owner-token')
+  assert.equal(storage.has('quiz_attempt_key_9'), false)
+  globalThis.fetch = async (url, options) => {
+    assert.equal(options.headers.Authorization, 'Bearer owner-token')
+    assert.equal(options.headers['X-Attempt-Key'], url.includes('/8/') ? 'old-key' : undefined)
+    return new Response('{}')
+  }
+  for (const id of [8, 9]) {
+    await finishAttempt(id, [], 'owner-token')
+    await getAttemptResult(id, 'owner-token')
+  }
 })

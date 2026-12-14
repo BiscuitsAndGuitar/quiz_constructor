@@ -22,3 +22,13 @@ export function saveAttemptKey(storage, id, key) { storage.setItem(secretKey(id)
 export function loadAttemptKey(storage, id) {
   try { return storage.getItem(secretKey(id)) || '' } catch { return '' }
 }
+
+// Ключ приходит и для попыток аккаунта, поэтому сам по себе не означает анонимность.
+export function saveAttemptAccess(storage, id, key, token) {
+  storage.setItem(`quiz_attempt_access_${id}`, token ? 'account' : 'anonymous')
+  if (token) storage.removeItem(secretKey(id))
+  else saveAttemptKey(storage, id, key)
+}
+export function isAnonymousAttempt(storage, id) {
+  try { return storage.getItem(`quiz_attempt_access_${id}`) === 'anonymous' } catch { return false }
+}

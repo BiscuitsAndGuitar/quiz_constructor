@@ -51,5 +51,6 @@ export function previewForm(editor) {
   return { id: source.id, title: source.title || '', is_test: !!source.is_test,
     take_by_blocks: !!source.take_by_blocks, allow_free_navigation: !!source.allow_free_navigation,
     completion_message: source.completion_message, blocks,
+    allow_ai_review: !!source.allow_ai_review,
     question_order: blocks.flatMap(block => block.questions.map(question => question.id)) }
 }

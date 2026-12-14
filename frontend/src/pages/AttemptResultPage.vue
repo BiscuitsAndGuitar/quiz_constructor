@@ -1,18 +1,41 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
-import { getAttemptResult } from '../api/attempts.js'
+import { getAttemptResult, requestAiReview } from '../api/attempts.js'
+import { isAnonymousAttempt } from '../utils/attemptStorage.js'
+import { reviewText, reviewError, reviewState, takeFinishedResult } from '../utils/aiReview.js'
 const route = useRoute(), auth = useAuthStore()
 const result = ref(null), error = ref(''), loading = ref(true)
+const reviewing = ref(false), reviewFailure = ref(''), anonymous = ref(false)
+let generation = 0
+onBeforeUnmount(() => { generation++ })
+const reviewMode = computed(() => reviewState(result.value, auth.token, anonymous.value))
 async function load() {
+  const current = ++generation, id = route.params.id
   loading.value = true
-  error.value = ''
-  try { result.value = await getAttemptResult(route.params.id, auth.token) }
-  catch (failure) {
+  error.value = ''; reviewFailure.value = ''; reviewing.value = false
+  anonymous.value = false
+  try { anonymous.value = isAnonymousAttempt(localStorage, id) } catch { /* Хранилище может быть запрещено. */ }
+  try {
+    const loaded = takeFinishedResult(id, auth.token) || await getAttemptResult(id, auth.token)
+    if (current === generation) result.value = loaded
+  } catch (failure) {
+    if (current !== generation || failure.handled) return
     error.value = { 401: 'Для просмотра результата войдите в аккаунт или откройте его в браузере, где проходили форму.',
       403: 'Нет доступа к этой попытке.', 404: 'Попытка не найдена.', 409: 'Попытка ещё не завершена.' }[failure.status] || failure.message
-  } finally { loading.value = false }
+  } finally { if (current === generation) loading.value = false }
+}
+async function getReview() {
+  if (reviewing.value || reviewMode.value !== 'button') return
+  const current = generation
+  reviewing.value = true; reviewFailure.value = ''
+  try {
+    const response = await requestAiReview(route.params.id)
+    if (current === generation) result.value.ai_review = response.review
+  } catch (failure) {
+    if (current === generation && !failure.handled) reviewFailure.value = reviewError(failure)
+  } finally { if (current === generation) reviewing.value = false }
 }
 watch(() => route.params.id, load, { immediate: true })
 </script>
@@ -48,8 +71,23 @@ watch(() => route.params.id, load, { immediate: true })
           </template>
         </article>
       </section>
+      <section v-if="reviewMode !== 'hidden'" aria-live="polite">
+        <h2>{{ reviewText.title }}</h2>
+        <p v-if="reviewMode === 'text'" class="ai-review-text">{{ result.ai_review }}</p>
+        <template v-else-if="reviewMode === 'button'">
+          <p>{{ reviewText.warning }}</p>
+          <p v-if="reviewing">{{ reviewText.waiting }}</p>
+          <button :disabled="reviewing" @click="getReview">{{ reviewText.request }}</button>
+        </template>
+        <p v-else>{{ reviewText.anonymous }}</p>
+        <p v-if="reviewFailure" role="alert">{{ reviewFailure }}</p>
+      </section>
     </template>
     <div class="actions"><RouterLink to="/">На главную</RouterLink><RouterLink v-if="auth.user" to="/my/attempts">Мои прохождения</RouterLink></div>
     <p v-if="!auth.user"><RouterLink to="/register">Зарегистрируйтесь</RouterLink>, чтобы сохранять историю прохождений</p>
   </section>
 </template>
+
+<style scoped>
+.ai-review-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>

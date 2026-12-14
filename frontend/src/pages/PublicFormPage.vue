@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
 import { getPublicForm, startAttempt } from '../api/attempts.js'
-import { createAttemptState, saveAttempt, saveAttemptKey } from '../utils/attemptStorage.js'
+import { createAttemptState, saveAttempt, saveAttemptAccess } from '../utils/attemptStorage.js'
 import MessageDialog from '../components/MessageDialog.vue'
 import { isBlockedForm } from '../utils/access.js'
 import NotFoundPage from './NotFoundPage.vue'
@@ -35,8 +35,9 @@ async function start() {
       storage.setItem('quiz_storage_check', '1')
       storage.removeItem('quiz_storage_check')
     }
-    const response = await startAttempt(form.value.id, auth.token)
-    saveAttemptKey(localStorage, response.attempt.id, response.attempt.attempt_key)
+    const startToken = auth.token
+    const response = await startAttempt(form.value.id, startToken)
+    saveAttemptAccess(localStorage, response.attempt.id, response.attempt.attempt_key, startToken)
     saveAttempt(sessionStorage, createAttemptState(response, route.params.code))
     await router.push(`/attempt/${response.attempt.id}`)
   } catch (error) {

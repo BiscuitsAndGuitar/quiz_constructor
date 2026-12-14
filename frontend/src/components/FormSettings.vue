@@ -1,4 +1,5 @@
 <script setup>
+import { reviewText, canAllowAiReview, resetAiReview } from '../utils/aiReview.js'
 import { settingsSummary } from '../utils/editorDisplay.js'
 defineProps({ form: { type: Object, required: true }, collapsed: Boolean, readOnly: Boolean })
 defineEmits(['change', 'toggle'])
@@ -37,7 +38,10 @@ function toggleTime(form, checked) {
         <label for="time-limit">Минуты</label><input id="time-limit" v-model.number="form.time_limit_minutes" type="number" min="1" max="1440" step="1">
       </div>
       <label class="checkbox-label"><input v-model="form.shuffle_questions" type="checkbox"> Перемешивать вопросы</label>
-      <label class="checkbox-label"><input v-model="form.show_correct_answers" type="checkbox"> Показывать правильные ответы после прохождения</label>
+      <label class="checkbox-label"><input v-model="form.show_correct_answers" type="checkbox" @change="resetAiReview(form)"> Показывать правильные ответы после прохождения</label>
+      <label class="checkbox-label"><input v-model="form.allow_ai_review" type="checkbox" :disabled="!canAllowAiReview(form)"> {{ reviewText.setting }}</label>
+      <p v-if="!canAllowAiReview(form)" class="hint">{{ reviewText.prerequisite }}</p>
+      <p class="hint">{{ reviewText.privacy }}</p>
       <label class="checkbox-label"><input v-model="form.show_results_by_block" type="checkbox"> Показывать результат по блокам</label>
     </template>
     <div class="field">
