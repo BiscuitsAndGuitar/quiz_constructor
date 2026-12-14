@@ -1,3 +1,6 @@
+from sqlalchemy import delete
+from app.models import FormCoauthor
+from app.services.form_lock import clear_lock
 from sqlalchemy import select, func, or_
 from app.models import Form, User, Attempt
 from app.models.role import AUTHOR
@@ -80,6 +83,8 @@ def change_form(db, admin_id, id, action, *, reason=None, author_id=None):
                 changed = form.author_id != author.id
                 details = f'Форма «{form.title}»: {old_author.email} → {author.email}'
                 form.author_id = author.id
+                db.execute(delete(FormCoauthor).where(FormCoauthor.form_id == form.id, FormCoauthor.user_id == author.id))
+                clear_lock(form)
                 result = {'id': form.id, 'author': author_data(author)}
             else:
                 result = copy_form(db, form, author_id=author.id, commit=False)

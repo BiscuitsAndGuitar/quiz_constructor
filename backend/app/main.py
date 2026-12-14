@@ -1,3 +1,6 @@
+from fastapi.encoders import jsonable_encoder
+from app.routers.collaboration import router as collaboration_router
+from app.services.form_lock import CollaborationError
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -24,6 +27,7 @@ from app.routers.admin_overview import router as admin_overview_router
 from app.routers.ai import router as ai_router
 
 app = FastAPI(title="Конструктор опросов и тестов")
+app.include_router(collaboration_router)
 app.include_router(ai_router)
 app.include_router(auth_router)
 app.include_router(forms_router)
@@ -134,3 +138,8 @@ app.mount(
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.exception_handler(CollaborationError)
+async def collaboration_error_handler(request, error):
+    return JSONResponse(status_code=error.status, content=jsonable_encoder(error.body))

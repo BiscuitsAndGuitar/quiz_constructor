@@ -137,12 +137,12 @@ def test_migration(db_session):
     connection=db_session.connection();savepoint=connection.begin_nested()
     try:
         with Operations.context(MigrationContext.configure(connection)):
-            assert connection.scalar(text('SELECT count(*) FROM admin_action_types'))==17
+            assert connection.scalar(text('SELECT count(*) FROM admin_action_types'))==18
             migration['downgrade']()
-            assert connection.scalar(text('SELECT count(*) FROM admin_action_types'))==15
+            assert connection.scalar(text('SELECT count(*) FROM admin_action_types'))==16
             assert not connection.scalar(text("SELECT count(*) FROM information_schema.columns WHERE table_name='forms' AND column_name='is_ai_unchecked'"))
             migration['upgrade']()
-            assert connection.scalar(text('SELECT count(*) FROM admin_action_types'))==17
+            assert connection.scalar(text('SELECT count(*) FROM admin_action_types'))==18
     finally: savepoint.rollback()
 
 

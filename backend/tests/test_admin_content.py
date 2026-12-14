@@ -70,6 +70,7 @@ def test_shared_access_and_edit_logging(client, db_session, users, administrator
     assert [row[0] for row in logs(db_session)] == ['edit_draft_form']
     assert logs(db_session)[0][1] == form['id']
     assert db_session.get(User, users[0]).email in logs(db_session)[0][3]
+    assert client.delete(f'/forms/{form["id"]}/lock', headers=auth).json()['released']
     assert client.put(f'/forms/{form["id"]}', headers=headers(users[0]), json=data).status_code == 200
     assert len(logs(db_session)) == 1
     assert client.post(f'/forms/{form["id"]}/publish', headers=headers(users[0])).status_code == 200
