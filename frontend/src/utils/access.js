@@ -1,3 +1,4 @@
+import { collaborationText } from './collaboration.js'
 import { safeRedirect } from './attempt.js'
 
 export function isAdmin(user) { return !!user?.is_admin }
@@ -22,6 +23,7 @@ export function afterLoginPath(user, redirect) {
 
 export function accessMessage(user, meta = {}) {
   const role = userRole(user)
+  if (meta.inviteOnly && role !== 'author') return collaborationText.inviteDenied
   if (meta.adminOnly && role !== 'admin') return 'Нет доступа'
   if ((meta.authorOnly || meta.formManager) && user && role !== 'author' && !(meta.formManager && role === 'admin')) return 'Доступ только для составителя'
   if (meta.participantOnly && user && role !== 'participant') return 'Доступ только для участника'

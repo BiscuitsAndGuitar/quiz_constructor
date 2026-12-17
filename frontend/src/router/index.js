@@ -1,3 +1,4 @@
+import InvitePage from '../pages/InvitePage.vue'
 import AdminFormsPage from '../pages/AdminFormsPage.vue'
 import AdminLibraryPage from '../pages/AdminLibraryPage.vue'
 import AdminActionsPage from '../pages/AdminActionsPage.vue'
@@ -25,6 +26,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', component: HomePage },
+    { path: '/invite/:code', component: InvitePage, meta: { requiresAuth: true, inviteOnly: true } },
     { path: '/f/:code', component: PublicFormPage, meta: { publicForm: true } },
     { path: '/attempt/:id', component: AttemptPage, meta: { participantOnly: true } },
     { path: '/attempt/:id/result', component: AttemptResultPage, meta: { participantOnly: true } },
