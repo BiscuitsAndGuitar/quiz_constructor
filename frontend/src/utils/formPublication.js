@@ -15,3 +15,6 @@ export async function copyParticipantLink(link, clipboard) {
     return false
   }
 }
+
+export const blockedDeleteMessage = 'Заблокированную форму нельзя удалить'
+export const canDeleteForm = form => !form.is_blocked

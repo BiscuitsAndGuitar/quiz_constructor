@@ -63,23 +63,16 @@ def copy_conditions(db, block_ids, question_ids, choice_ids):
         db.add(copied)
         db.flush()
         rule_ids[rule.id] = copied.id
-    pending = db.scalars(select(ConditionGroup).where(or_(
+    groups = db.scalars(select(ConditionGroup).where(or_(
         ConditionGroup.block_id.in_(block_ids), ConditionGroup.question_id.in_(question_ids),
         ConditionGroup.early_finish_rule_id.in_(rule_ids))).order_by(ConditionGroup.id)).all()
     group_ids = {}
-    # Копируем дерево по уровням: родитель получает новый id до дочерних групп.
-    while pending:
-        level_ids = []
-        for group in pending:
-            copied = ConditionGroup(match_all=group.match_all,
-                parent_group_id=group_ids.get(group.parent_group_id), block_id=block_ids.get(group.block_id),
-                question_id=question_ids.get(group.question_id), early_finish_rule_id=rule_ids.get(group.early_finish_rule_id))
-            db.add(copied)
-            db.flush()
-            group_ids[group.id] = copied.id
-            level_ids.append(group.id)
-        pending = db.scalars(select(ConditionGroup).where(ConditionGroup.parent_group_id.in_(level_ids))
-                            .order_by(ConditionGroup.id)).all()
+    for group in groups:
+        copied = ConditionGroup(match_all=group.match_all, block_id=block_ids.get(group.block_id),
+            question_id=question_ids.get(group.question_id), early_finish_rule_id=rule_ids.get(group.early_finish_rule_id))
+        db.add(copied)
+        db.flush()
+        group_ids[group.id] = copied.id
     for condition in db.scalars(select(Condition).where(Condition.group_id.in_(group_ids)).order_by(Condition.id)).all():
         db.add(Condition(group_id=group_ids[condition.group_id], question_id=question_ids[condition.question_id],
                          operator_id=condition.operator_id, text_answer=condition.text_answer,

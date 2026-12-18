@@ -98,7 +98,7 @@ def test_list_only_own_newest_first(client, db_session, users):
     data = response.json()
     assert [item["id"] for item in data] == [second["id"], first["id"]]
     assert set(data[0]) == {"id", "is_test", "title", "is_published", "requires_login", "public_code",
-                            "attempts_count", "created_at", "published_at", "is_blocked", "block_reason", "is_ai_unchecked", "my_role", "owner", "lock"}
+                            "attempts_count", "created_at", "published_at", "is_blocked", "block_reason", "ai_unchecked"}
     assert [item["attempts_count"] for item in data] == [0, 1]
     assert data[0]["created_at"] and data[0]["published_at"] is None
 
@@ -295,7 +295,6 @@ def test_delete_cascades_and_preserves_library(client, db_session, users):
     rule = add(EarlyFinishRule(question_id=question_id, position=1))
     groups = [add(ConditionGroup(block_id=block_id)), add(ConditionGroup(question_id=question_id)),
               add(ConditionGroup(early_finish_rule_id=rule.id))]
-    groups.append(add(ConditionGroup(parent_group_id=groups[-1].id)))
     operator_id = db_session.scalar(select(ConditionOperator.id).where(ConditionOperator.operator == "chosen"))
     conditions = [add(Condition(group_id=g.id, question_id=question_id, operator_id=operator_id,
                                 choice_id=choice_id)) for g in groups]

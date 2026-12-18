@@ -1,19 +1,4 @@
 <script setup>
-import ConfirmDialog from '../components/ConfirmDialog.vue'
-import { useAuthStore } from '../stores/auth.js'
-import { forceReleaseForm, removeCoauthor } from '../api/collaboration.js'
-import { collaborationText as text, listAccess, localTime, takeInviteNotice } from '../utils/collaboration.js'
-const auth = useAuthStore(), collaborationConfirm = ref(null)
-async function collaborationAction(form, leave = false) {
-  if (!await collaborationConfirm.value.ask({ title: leave ? text.leave : text.release,
-    message: leave ? text.leaveConfirm : text.force(form.lock?.locked_by?.name), confirmText: leave ? text.leave : text.release })) return
-  try { if (leave) await removeCoauthor(form.id, auth.user.id); else await forceReleaseForm(form.id); await loadForms() }
-  catch (error) { if (!error.handled) messageDialog.value?.show(error.message) }
-}
-function visibleAgain() { if (document.visibilityState === 'visible') loadForms() }
-onMounted(() => { document.addEventListener('visibilitychange', visibleAgain); const message = takeInviteNotice(); if (message) showNotice(message) })
-onBeforeUnmount(() => document.removeEventListener('visibilitychange', visibleAgain))
-
 import AiGenerateDialog from '../components/AiGenerateDialog.vue'
 import { getAiLimits } from '../api/ai.js'
 import { aiText, moderationText, hasAiUnchecked } from '../utils/ai.js'
@@ -24,7 +9,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { createForm, deleteForm, listForms, copyForm } from '../api/forms.js'
 import NoAccessPage from './NoAccessPage.vue'
 import MessageDialog from '../components/MessageDialog.vue'
-import { participantLink, copyParticipantLink } from '../utils/formPublication.js'
+import { participantLink, copyParticipantLink, canDeleteForm, blockedDeleteMessage } from '../utils/formPublication.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -148,6 +133,7 @@ async function submitCreate() {
 }
 
 function openDelete(form) {
+  if (!canDeleteForm(form)) return
   selectedForm.value = form
   deleteError.value = ''
   deleteDialog.value.showModal()
@@ -205,19 +191,15 @@ onMounted(loadForms)
         <thead><tr><th>Название</th><th>Тип</th><th>Статус</th><th>Доступ</th><th>Число прохождений</th><th>Дата создания</th><th>Действия</th></tr></thead>
         <tbody>
           <tr v-for="form in visibleForms" :key="form.id">
-            <td>{{ form.title }} <template v-if="form.my_role === 'coauthor'"><span>{{ text.coauthor }}</span><p>Владелец: {{ form.owner.name }}</p></template> <span v-if="form.is_blocked" class="blocked-badge" :title="form.block_reason">⚠ Заблокирована</span></td><td>{{ form.is_test ? 'Тест' : 'Опрос' }}</td>
+            <td>{{ form.title }} <span v-if="form.is_blocked" class="blocked-badge" :title="form.block_reason">⚠ Заблокирована</span></td><td>{{ form.is_test ? 'Тест' : 'Опрос' }}</td>
             <td>{{ form.is_published ? 'Опубликован' : 'Черновик' }} <span v-if="hasAiUnchecked(form)" :title="moderationText.tooltip">⚠ {{ moderationText.badge }}</span></td><td>{{ form.requires_login ? 'Авторизованным' : 'Всем' }}</td>
             <td>{{ form.attempts_count }}</td><td>{{ formatDate(form.created_at) }}</td>
             <td><div class="actions">
-              <span v-if="listAccess(form).label">{{ listAccess(form).label }}</span>
-              <button v-if="listAccess(form).other" disabled :title="`Форма занята до ${localTime(form.lock.expires_at)}`">Редактировать</button>
-              <RouterLink v-else :to="`/forms/${form.id}/edit`">{{ form.is_published ? 'Открыть' : 'Редактировать' }}</RouterLink>
+              <RouterLink :to="`/forms/${form.id}/edit`">{{ form.is_published ? 'Открыть' : 'Редактировать' }}</RouterLink>
               <button :disabled="copying" @click="createCopy(form)">Копия</button>
               <button v-if="form.is_published" @click="copyLink(form)">Скопировать ссылку</button>
               <RouterLink v-if="form.is_published" :to="`/forms/${form.id}/stats`">Статистика</RouterLink>
-              <button v-if="listAccess(form).canRelease" @click="collaborationAction(form)">Освободить</button>
-              <button v-if="listAccess(form).canDelete" @click="openDelete(form)">Удалить</button>
-              <button v-if="listAccess(form).canLeave" @click="collaborationAction(form, true)">{{ text.leave }}</button>
+              <button :disabled="!canDeleteForm(form)" :title="canDeleteForm(form) ? undefined : blockedDeleteMessage" @click="openDelete(form)">Удалить</button>
             </div></td>
           </tr>
         </tbody>
@@ -240,5 +222,4 @@ onMounted(loadForms)
   </section>
   <AiGenerateDialog v-if="aiOpen" :limits="aiLimits" @limits="aiLimits = $event" @close="aiOpen = false" @created="aiCreated" />
   <MessageDialog ref="messageDialog" />
-  <ConfirmDialog ref="collaborationConfirm" />
 </template>

@@ -72,7 +72,7 @@ function saved(data) {
     <template #filters="{ params, update }">
       <label>Тип<select :value="params.is_test === undefined ? '' : String(params.is_test)" :disabled="busy" @change="update({ is_test: $event.target.value })"><option value="">Все</option><option value="false">Опросы</option><option value="true">Тесты</option></select></label>
       <label>Статус<select :value="selectedStatus(params)" :disabled="busy" @change="update(statusFilters($event.target.value))"><option value="">Все</option><option value="draft">Черновик</option><option value="published">Опубликована</option><option value="blocked">Заблокирована</option></select></label>
-      <label><input type="checkbox" :checked="params.is_ai_unchecked === true" :disabled="busy" @change="update({ is_ai_unchecked: $event.target.checked ? true : '' })">{{ moderationText.filter }}</label>
+      <label><input type="checkbox" :checked="params.ai_unchecked === true" :disabled="busy" @change="update({ ai_unchecked: $event.target.checked ? true : '' })">{{ moderationText.filter }}</label>
       <p v-if="params.author_id">Автор №{{ params.author_id }} <button :disabled="busy" @click="update({ author_id: '' })">Сбросить</button></p>
     </template>
     <template #default="{ items }">

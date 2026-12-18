@@ -1,5 +1,3 @@
-from typing import Literal
-from app.schemas.collaboration import FormLock, Person
 from datetime import datetime
 
 from pydantic import BaseModel, Field, StrictBool, StrictInt, field_validator, model_validator
@@ -149,9 +147,7 @@ class FormCreated(BaseModel):
 
 
 class FormResponse(FormSettings):
-    my_role: Literal["owner", "coauthor", "admin"]
-    lock: FormLock
-    is_ai_unchecked: bool
+    ai_unchecked: bool
     is_blocked: bool
     block_reason: str | None
     id: int
@@ -163,10 +159,7 @@ class FormResponse(FormSettings):
 
 
 class FormListItem(BaseModel):
-    my_role: Literal["owner", "coauthor"]
-    owner: Person
-    lock: FormLock
-    is_ai_unchecked: bool
+    ai_unchecked: bool
     is_blocked: bool
     block_reason: str | None
     id: int
@@ -181,7 +174,7 @@ class FormListItem(BaseModel):
 
 
 class FormPublished(BaseModel):
-    is_ai_unchecked: bool
+    ai_unchecked: bool
     id: int
     is_published: bool
     published_at: datetime

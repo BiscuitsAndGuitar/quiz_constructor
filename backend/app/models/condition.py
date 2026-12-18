@@ -7,24 +7,16 @@ from app.database import Base
 class ConditionGroup(Base):
     __tablename__ = "condition_groups"
     __table_args__ = (
-        # Верхняя группа имеет одного владельца, вложенная — только родителя.
+        # У группы ровно один объект, для которого проверяются условия.
         CheckConstraint(
-            "(parent_group_id IS NULL AND "
             "(CASE WHEN block_id IS NOT NULL THEN 1 ELSE 0 END + "
             "CASE WHEN question_id IS NOT NULL THEN 1 ELSE 0 END + "
-            "CASE WHEN early_finish_rule_id IS NOT NULL THEN 1 ELSE 0 END = 1)) OR "
-            "(parent_group_id IS NOT NULL AND block_id IS NULL AND question_id IS NULL "
-            "AND early_finish_rule_id IS NULL)",
+            "CASE WHEN early_finish_rule_id IS NOT NULL THEN 1 ELSE 0 END = 1)",
             name="ck_condition_groups_owner",
         ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, nullable=False)
-    parent_group_id: Mapped[int | None] = mapped_column(
-        Integer,
-        ForeignKey("condition_groups.id", ondelete="CASCADE"),
-        nullable=True,
-    )
     match_all: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,

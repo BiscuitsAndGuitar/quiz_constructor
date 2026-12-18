@@ -16,19 +16,19 @@ test('Публикация: полнота, причина ИИ, конфлик�
 })
 
 test('Значок и кнопки ИИ только у опубликованной помеченной формы', () => {
-  for (const is_published of [false, true]) for (const is_ai_unchecked of [false, true]) {
-    assert.equal(hasAiUnchecked({ is_published, is_ai_unchecked }), is_published && is_ai_unchecked)
+  for (const is_published of [false, true]) for (const ai_unchecked of [false, true]) {
+    assert.equal(hasAiUnchecked({ is_published, ai_unchecked }), is_published && ai_unchecked)
   }
   assert.equal(hasAiUnchecked(null), false)
-  assert.equal(hasAiUnchecked({ is_published: true, is_ai_unchecked: true, is_blocked: true }), true)
-  const payload = formSavePayload({ title: 'Форма', is_test: false, is_ai_unchecked: true, blocks: [] })
-  assert.equal(Object.hasOwn(payload, 'is_ai_unchecked'), false)
+  assert.equal(hasAiUnchecked({ is_published: true, ai_unchecked: true, is_blocked: true }), true)
+  const payload = formSavePayload({ title: 'Форма', is_test: false, ai_unchecked: true, blocks: [] })
+  assert.equal(Object.hasOwn(payload, 'ai_unchecked'), false)
 })
 
 test('Фильтр ИИ из адреса сочетается с остальными параметрами', () => {
-  const params = adminListParams('forms', { is_ai_unchecked: 'true', is_test: 'false', author_id: '7', query: ' тема ', offset: '50' })
-  assert.deepEqual(params, { limit: 50, offset: 50, query: 'тема', is_test: false, is_ai_unchecked: true, author_id: 7 })
-  assert.equal(adminListParams('forms', { is_ai_unchecked: 'false' }).is_ai_unchecked, false)
-  for (const value of ['', 'yes', undefined, ['true']]) assert.equal(Object.hasOwn(adminListParams('forms', { is_ai_unchecked: value }), 'is_ai_unchecked'), false)
-  assert.equal(Object.hasOwn(adminListParams('actions', { is_ai_unchecked: 'true' }), 'is_ai_unchecked'), false)
+  const params = adminListParams('forms', { ai_unchecked: 'true', is_test: 'false', author_id: '7', query: ' тема ', offset: '50' })
+  assert.deepEqual(params, { limit: 50, offset: 50, query: 'тема', is_test: false, ai_unchecked: true, author_id: 7 })
+  assert.equal(adminListParams('forms', { ai_unchecked: 'false' }).ai_unchecked, false)
+  for (const value of ['', 'yes', undefined, ['true']]) assert.equal(Object.hasOwn(adminListParams('forms', { ai_unchecked: value }), 'ai_unchecked'), false)
+  assert.equal(Object.hasOwn(adminListParams('actions', { ai_unchecked: 'true' }), 'ai_unchecked'), false)
 })

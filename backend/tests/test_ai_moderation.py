@@ -1,10 +1,6 @@
 import json
-import runpy
-from pathlib import Path
 import pytest
 from sqlalchemy import select, text
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
 from app.config import settings
 from app.models import Form, AiRequest, AiRequestType, AdminActionType
 from app.services.ai_client import AiUnavailableError
@@ -34,11 +30,11 @@ def test_publish(client, db_session, users, ai, answers, status, flag):
     assert response.status_code == status, response.text
     db_session.expire_all()
     saved = db_session.get(Form, form['id'])
-    assert saved.is_published == (status == 200) and saved.is_ai_unchecked == flag
+    assert saved.is_published == (status == 200) and saved.ai_unchecked == flag
     if status == 422:
         assert response.json() == {'detail':'ИИ не пропустил форму','reason':'Причина'}
     else:
-        assert response.json()['is_ai_unchecked'] == flag
+        assert response.json()['ai_unchecked'] == flag
         assert client.post(f"/forms/{form['id']}/publish", headers=headers(users[0])).status_code == 409
     entries = logs(db_session)
     assert len(entries) == len(answers)
@@ -47,15 +43,15 @@ def test_publish(client, db_session, users, ai, answers, status, flag):
         assert db_session.get(AiRequestType, entry.request_type_id).code == 'moderate_form'
         assert 'Первый вопрос' not in entry.details and 'test-secret' not in (entry.error_text or '')
     assert client.get('/ai/limits',headers=headers(users[0])).json()['used'] == 0
-    assert client.get(f"/forms/{form['id']}",headers=headers(users[0])).json()['is_ai_unchecked'] == flag
-    assert client.get('/my/forms',headers=headers(users[0])).json()[0]['is_ai_unchecked'] == flag
+    assert client.get(f"/forms/{form['id']}",headers=headers(users[0])).json()['ai_unchecked'] == flag
+    assert client.get('/my/forms',headers=headers(users[0])).json()[0]['ai_unchecked'] == flag
     if status == 200:
-        assert 'is_ai_unchecked' not in client.get(f"/public/forms/{form['public_code']}").json()
+        assert 'ai_unchecked' not in client.get(f"/public/forms/{form['public_code']}").json()
         started = client.post(f"/forms/{form['id']}/attempts",headers=headers(users[2]))
         assert started.status_code == 201
-        assert 'is_ai_unchecked' not in started.json()['form']
+        assert 'ai_unchecked' not in started.json()['form']
         copy = client.post(f"/forms/{form['id']}/copy",headers=headers(users[0])).json()
-        assert not client.get(f"/forms/{copy['id']}",headers=headers(users[0])).json()['is_ai_unchecked']
+        assert not client.get(f"/forms/{copy['id']}",headers=headers(users[0])).json()['ai_unchecked']
 
 
 def test_disabled_and_incomplete(client, db_session, users, ai, monkeypatch):
@@ -64,7 +60,7 @@ def test_disabled_and_incomplete(client, db_session, users, ai, monkeypatch):
     assert response.status_code == 422 and response.json()['problems']
     monkeypatch.setattr(settings,'AI_ENABLED',False)
     form = ready(client,users[0])
-    assert client.post(f"/forms/{form['id']}/publish",headers=headers(users[0])).json()['is_ai_unchecked'] is False
+    assert client.post(f"/forms/{form['id']}/publish",headers=headers(users[0])).json()['ai_unchecked'] is False
     assert not ai.calls and not logs(db_session)
 
 
@@ -102,19 +98,19 @@ def test_injection_and_exhausted_limit(client, db_session, users, ai, monkeypatc
     ('{"allowed":false,"reason":"Причина"}',200,True),(AiUnavailableError('HTTP 500'),503,True)])
 def test_admin_check(client,db_session,users,administrator,ai,answer,status,flag):
     form=ready(client,users[0]);saved=db_session.get(Form,form['id'])
-    saved.is_published=True;saved.is_ai_unchecked=True;db_session.commit()
+    saved.is_published=True;saved.ai_unchecked=True;db_session.commit()
     auth=headers(administrator.id);ai.answers=[answer]
     response=client.post(f"/admin/forms/{form['id']}/ai-check",headers=auth)
     assert response.status_code == status,response.text
-    db_session.expire_all();assert db_session.get(Form,form['id']).is_ai_unchecked == flag
+    db_session.expire_all();assert db_session.get(Form,form['id']).ai_unchecked == flag
     assert not db_session.get(Form,form['id']).is_blocked
     assert logs(db_session)[0].user_id == administrator.id
     actions=client.get('/admin/actions',headers=auth).json()['items']
     assert len(actions) == (1 if status==200 else 0)
     if actions: assert actions[0]['action']['code']=='ai_check_form'
     assert client.get('/admin/summary',headers=auth).json()['forms']['ai_unchecked'] == int(flag)
-    assert client.get('/admin/forms',headers=auth,params={'is_ai_unchecked':flag}).json()['total']==1
-    assert client.get('/admin/forms',headers=auth,params={'is_ai_unchecked':not flag}).json()['total']==0
+    assert client.get('/admin/forms',headers=auth,params={'ai_unchecked':flag}).json()['total']==1
+    assert client.get('/admin/forms',headers=auth,params={'ai_unchecked':not flag}).json()['total']==0
 
 
 def test_admin_approve_and_access(client,db_session,users,administrator,ai,monkeypatch):
@@ -124,26 +120,30 @@ def test_admin_approve_and_access(client,db_session,users,administrator,ai,monke
         assert client.post(url,headers=headers(users[0])).status_code==403
         assert client.post(url,headers=auth).status_code==409
         assert client.post(f'/admin/forms/2147483647/{action}',headers=auth).status_code==404
-    saved=db_session.get(Form,form['id']);saved.is_published=True;saved.is_ai_unchecked=True;db_session.commit()
+    saved=db_session.get(Form,form['id']);saved.is_published=True;saved.ai_unchecked=True;db_session.commit()
     monkeypatch.setattr(settings,'AI_ENABLED',False)
     assert client.post(f"/admin/forms/{form['id']}/ai-check",headers=auth).status_code==503
-    assert client.post(f"/admin/forms/{form['id']}/approve-ai",headers=auth).json()=={'id':form['id'],'is_ai_unchecked':False}
+    assert client.post(f"/admin/forms/{form['id']}/approve-ai",headers=auth).json()=={'id':form['id'],'ai_unchecked':False}
     assert client.get('/admin/actions',headers=auth).json()['items'][0]['action']['code']=='approve_form_ai'
     assert not ai.calls and not logs(db_session)
 
 
 def test_migration(db_session):
-    migration=runpy.run_path(str(Path(__file__).resolve().parents[1]/'alembic/versions/0007_ai_moderation.py'))
-    connection=db_session.connection();savepoint=connection.begin_nested()
+    from test_schema_cleanup import migrate
+    connection = db_session.connection()
+    savepoint = connection.begin_nested()
     try:
-        with Operations.context(MigrationContext.configure(connection)):
-            assert connection.scalar(text('SELECT count(*) FROM admin_action_types'))==18
-            migration['downgrade']()
-            assert connection.scalar(text('SELECT count(*) FROM admin_action_types'))==16
-            assert not connection.scalar(text("SELECT count(*) FROM information_schema.columns WHERE table_name='forms' AND column_name='is_ai_unchecked'"))
-            migration['upgrade']()
-            assert connection.scalar(text('SELECT count(*) FROM admin_action_types'))==18
-    finally: savepoint.rollback()
+        assert connection.scalar(text('SELECT count(*) FROM admin_action_types')) == 17
+        migrate(connection, '0010', 'downgrade')
+        migrate(connection, '0009', 'downgrade')
+        migrate(connection, '0007', 'downgrade')
+        assert connection.scalar(text('SELECT count(*) FROM admin_action_types')) == 15
+        migrate(connection, '0007', 'upgrade')
+        migrate(connection, '0009', 'upgrade')
+        migrate(connection, '0010', 'upgrade')
+        assert connection.scalar(text('SELECT count(*) FROM admin_action_types')) == 17
+    finally:
+        savepoint.rollback()
 
 
 @pytest.mark.parametrize('change', ['edit', 'publish'])
@@ -170,5 +170,5 @@ def test_missing_configuration(client, db_session, users, ai, monkeypatch):
     form=ready(client,users[0])
     monkeypatch.setattr(settings,'AI_API_KEY',SecretStr(''))
     response=client.post(f"/forms/{form['id']}/publish",headers=headers(users[0]))
-    assert response.status_code==200 and response.json()['is_ai_unchecked']
+    assert response.status_code==200 and response.json()['ai_unchecked']
     assert not logs(db_session) and not ai.calls

@@ -21,8 +21,6 @@ class Form(Base):
         default=False,
         server_default=false(),
     )
-    locked_by_user_id: Mapped[int | None] = mapped_column(ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
-    lock_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_published: Mapped[bool] = mapped_column(
@@ -32,7 +30,7 @@ class Form(Base):
         server_default=false(),
     )
     allow_ai_review: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
-    is_ai_unchecked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    ai_unchecked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     public_code: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
     requires_login: Mapped[bool] = mapped_column(
         Boolean,

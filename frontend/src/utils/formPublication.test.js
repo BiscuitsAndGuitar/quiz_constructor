@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { participantLink, isReadOnly, copyParticipantLink } from './formPublication.js'
+import { participantLink, isReadOnly, copyParticipantLink, canDeleteForm, blockedDeleteMessage } from './formPublication.js'
 import { prepareFormForEditor } from './formEditor.js'
 
 test('Ссылка ведёт на f/code на текущем сайте', () => {
@@ -25,4 +25,12 @@ test('Буфер обмена: успешная запись и возврат �
   assert.equal(copied, 'https://example.com/f/a')
   assert.equal(await copyParticipantLink('link', undefined), false)
   assert.equal(await copyParticipantLink('link', { writeText: async () => { throw new Error('denied') } }), false)
+})
+
+test('Составитель удаляет только незаблокированную форму', () => {
+  for (const is_published of [false, true]) {
+    assert.equal(canDeleteForm({ is_published, is_blocked: true }), false)
+    assert.equal(canDeleteForm({ is_published, is_blocked: false }), true)
+  }
+  assert.equal(blockedDeleteMessage, 'Заблокированную форму нельзя удалить')
 })

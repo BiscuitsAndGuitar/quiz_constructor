@@ -14,11 +14,11 @@ router = APIRouter(prefix='/admin/forms', tags=['Администратор: ф�
 
 @router.get('', response_model=AdminFormList)
 def list_forms(query: str | None = None, is_test: bool | None = None,
-               is_published: bool | None = None, is_blocked: bool | None = None, is_ai_unchecked: bool | None = None,
+               is_published: bool | None = None, is_blocked: bool | None = None, ai_unchecked: bool | None = None,
                author_id: int | None = None, limit: int = Query(50, ge=1, le=200),
                offset: int = Query(0, ge=0), admin=Depends(require_admin), db: Session = Depends(get_db)):
     return admin_forms.list_forms(db, query=query, is_test=is_test, is_published=is_published,
-                                 is_blocked=is_blocked, is_ai_unchecked=is_ai_unchecked, author_id=author_id, limit=limit, offset=offset)
+                                 is_blocked=is_blocked, ai_unchecked=ai_unchecked, author_id=author_id, limit=limit, offset=offset)
 
 
 @router.post('/{id}/block', response_model=FormBlockResponse)

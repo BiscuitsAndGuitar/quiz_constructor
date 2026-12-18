@@ -2,11 +2,11 @@ import secrets
 import string
 from datetime import datetime, timezone
 
-from sqlalchemy import delete, func, select, or_
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Attempt, Block, Form, GradingScale, User, FormCoauthor
+from app.models import Attempt, Block, Form, GradingScale, User
 from app.schemas.forms import FormSave, FormSettings
 from app.services.form_validation import InvalidFormError
 from app.services.form_validation import publication_problems
@@ -30,17 +30,12 @@ class ModerationRejectedError(Exception):
         super().__init__("ИИ не пропустил форму")
 
 
-def publish_form(db: Session, form: Form, client, config, user=None) -> dict:
+def publish_form(db: Session, form: Form, client, config) -> dict:
     from app.services.ai_moderation import form_text, moderate_form
     try:
         db.refresh(form, with_for_update=True)
         if form.is_published:
             raise PublishedFormError("Форма уже опубликована")
-        if user is not None:
-            from app.dependencies import check_form_access
-            from app.services.form_lock import check_lock
-            check_form_access(db, form, user, ('owner', 'coauthor'))
-            check_lock(db, form, user.id)
         snapshot = build_form_response(db, form)
         problems = publication_problems(snapshot)
         if problems:
@@ -59,17 +54,12 @@ def publish_form(db: Session, form: Form, client, config, user=None) -> dict:
             raise PublishedFormError("Форма удалена или уже опубликована")
         if form.author_id != author_id or build_form_response(db, form) != snapshot:
             raise PublishedFormError("Форма изменена во время проверки. Повторите публикацию")
-        if user is not None:
-            check_form_access(db, form, user, ('owner', 'coauthor'))
-            check_lock(db, form, user.id)
-        from app.services.form_lock import clear_lock
-        clear_lock(form)
         form.is_published = True
-        form.is_ai_unchecked = result.status == 'unavailable'
+        form.ai_unchecked = result.status == 'unavailable'
         form.published_at = datetime.now(timezone.utc).replace(tzinfo=None)
         db.flush()
         response = {"id": form.id, "is_published": True, "published_at": form.published_at,
-                    "public_code": form.public_code, "is_ai_unchecked": form.is_ai_unchecked}
+                    "public_code": form.public_code, "ai_unchecked": form.ai_unchecked}
         db.commit()
         return response
     except Exception:
@@ -83,16 +73,12 @@ def list_forms(db: Session, author_id: int) -> list[dict]:
         .correlate(Form).scalar_subquery()
     )
     rows = db.execute(
-        select(Form, attempts_count).where(or_(Form.author_id == author_id,
-            Form.id.in_(select(FormCoauthor.form_id).where(FormCoauthor.user_id == author_id))))
+        select(Form, attempts_count).where(Form.author_id == author_id)
         .order_by(Form.created_at.desc(), Form.id.desc())
     )
-    from app.services.form_lock import lock_info
     return [
-        {"my_role": 'owner' if form.author_id == author_id else 'coauthor',
-         "owner": {'id': form.author_id, 'name': db.get(User, form.author_id).name},
-         "lock": lock_info(db, form, author_id), "id": form.id, "is_test": form.is_test, "title": form.title,
-         "is_ai_unchecked": form.is_ai_unchecked, "is_published": form.is_published, "requires_login": form.requires_login,
+        {"id": form.id, "is_test": form.is_test, "title": form.title,
+         "ai_unchecked": form.ai_unchecked, "is_published": form.is_published, "requires_login": form.requires_login,
          "public_code": form.public_code, "attempts_count": count, "is_blocked": form.is_blocked, "block_reason": form.block_reason,
          "created_at": form.created_at, "published_at": form.published_at}
         for form, count in rows
@@ -125,11 +111,11 @@ def create_form(db: Session, author_id: int, title: str, is_test: bool) -> Form:
             raise
 
 
-def build_form_response(db: Session, form: Form, user=None) -> dict:
+def build_form_response(db: Session, form: Form) -> dict:
     blocks = db.scalars(select(Block).where(Block.form_id == form.id).order_by(Block.position, Block.id)).all()
     result = {field: getattr(form, field) for field in FormSettings.model_fields}
     result.update({
-        "id": form.id, "is_test": form.is_test, "is_ai_unchecked": form.is_ai_unchecked, "is_published": form.is_published,
+        "id": form.id, "is_test": form.is_test, "ai_unchecked": form.ai_unchecked, "is_published": form.is_published,
         "public_code": form.public_code, "is_blocked": form.is_blocked, "block_reason": form.block_reason,
         "blocks": read_blocks(db, blocks, form.is_test),
     })
@@ -138,25 +124,16 @@ def build_form_response(db: Session, form: Form, user=None) -> dict:
                            .order_by(GradingScale.min_percent, GradingScale.id))
         result["grading_scale"] = [{"min_percent": row.min_percent, "grade": row.grade,
                                     "message": row.message} for row in scale]
-    if user is not None:
-        from app.dependencies import form_role
-        from app.services.form_lock import lock_info
-        result.update(my_role=form_role(db, form, user), lock=lock_info(db, form, user.id))
     return result
 
 
-def save_form(db: Session, form: Form, data: FormSave, admin_id=None, *, commit=True, user=None) -> dict:
+def save_form(db: Session, form: Form, data: FormSave, admin_id=None, *, commit=True) -> dict:
     # При генерации ИИ транзакцией управляет вызывающий сервис: сначала проверка полноты, затем commit.
     try:
         # Два сохранения одной формы выполняются по очереди и не смешивают блоки.
         db.refresh(form, with_for_update=True)
         if form.is_published:
             raise PublishedFormError("Опубликованную форму нельзя редактировать")
-        if user is not None:
-            from app.dependencies import check_form_access
-            from app.services.form_lock import acquire
-            check_form_access(db, form, user)
-            acquire(db, form, user.id)
         operator_ids = validate_blocks(db, data, form.is_test)
         db.execute(delete(Block).where(Block.form_id == form.id))
         db.execute(delete(GradingScale).where(GradingScale.form_id == form.id))
@@ -168,7 +145,7 @@ def save_form(db: Session, form: Form, data: FormSave, admin_id=None, *, commit=
                 db.add(GradingScale(form_id=form.id, min_percent=row.min_percent,
                                     grade=row.grade, message=row.message))
         db.flush()
-        result = build_form_response(db, form, user)
+        result = build_form_response(db, form)
         if admin_id is not None:
             record_action(db, admin_id, "edit_draft_form", target_form_id=form.id,
                           details=f"Форма «{form.title}», автор: {db.get(User, form.author_id).email}")

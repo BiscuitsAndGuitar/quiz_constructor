@@ -8,7 +8,7 @@ def test_table_names():
         "question_choices", "correct_text_answers", "images", "grading_scale",
         "condition_groups", "conditions", "condition_operators", "attempts",
         "attempt_answers", "attempt_answer_choices", "library_blocks", "tags",
-        "library_block_tags", "early_finish_rules", "admin_actions", "admin_action_types", "ai_requests", "ai_request_types", "attempt_ai_reviews", "form_coauthors", "form_invites",
+        "library_block_tags", "early_finish_rules", "admin_actions", "admin_action_types", "ai_requests", "ai_request_types", "attempt_ai_reviews",
     }
     assert set(Base.metadata.tables) == expected
-    assert len(Base.metadata.tables) == 27
+    assert len(Base.metadata.tables) == 25

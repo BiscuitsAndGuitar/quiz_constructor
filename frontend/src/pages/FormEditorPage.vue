@@ -1,10 +1,4 @@
 <script setup>
-import { nextTick } from 'vue'
-import CoauthorsDialog from '../components/CoauthorsDialog.vue'
-import LockExitDialog from '../components/LockExitDialog.vue'
-import { acquireForm, releaseForm, forceReleaseForm, getCoauthors } from '../api/collaboration.js'
-import { collaborationText as text, lockConflict, lockTransition, needsLockTimer, needsExitDialog, wasEditConfirmed, confirmEdit, needsEditConfirmation } from '../utils/collaboration.js'
-
 import { aiText, moderationText, hasAiUnchecked, publicationError } from '../utils/ai.js'
 import { useAiNoticeStore } from '../stores/aiNotice.js'
 import { isAdmin } from '../utils/access.js'
@@ -59,73 +53,29 @@ const collapsed = ref(new Set())
 const dirty = computed(() => !!form.value && !form.value.is_published && hasFormChanges(form.value, snapshot.value))
 const numbers = computed(() => questionNumbers(form.value?.blocks || []))
 
-const lockState = ref('idle'), currentLock = ref(null), metadata = ref(null), stale = ref(false)
-const lockDialog = ref(null), exitDialog = ref(null), coauthorsOpen = ref(false)
-const listPath = computed(() => isAdmin(auth.user) ? '/admin/forms' : '/my/forms')
-const lockBlocked = computed(() => !needsLockTimer(lockState.value))
-let timer = null, renewing = false, generation = 0, active = true, leaving = false, renewalRequest = null
-function stopTimer() { clearInterval(timer); timer = null }
-function startTimer() { stopTimer(); if (needsLockTimer(lockState.value)) timer = setInterval(() => renew(), 60000) }
-function lost(error) {
-  currentLock.value = error.body || null
-  lockState.value = form.value ? 'lost' : 'occupied'
-  stopTimer()
-}
-async function renew(manual = false) {
-  if (renewing || !active || readOnly.value || (!manual && !needsLockTimer(lockState.value))) return
-  const current = generation, id = route.params.id
-  renewing = true
-  try {
-    renewalRequest = acquireForm(id)
-    const result = await renewalRequest
-    if (!active || current !== generation) return
-    currentLock.value = result; lockState.value = 'owned'
-    if (manual) stale.value = true
-    startTimer()
-  } catch (error) {
-    if (!active || current !== generation || error.handled) return
-    if (error.status === 409) { lost(error); if (!lockConflict(error)) showMessage(error.message) }
-    else if ([403,404].includes(error.status)) { lost(error); showMessage(error.message) }
-    else { lockState.value = lockTransition(lockState.value, 'network'); startTimer() }
-  } finally { if (current === generation) renewing = false }
-}
-onBeforeUnmount(() => { active = false; generation++; stopTimer() })
 async function confirmLeave() {
-  if (leaving || !auth.token) return true
+  if (!auth.token) return true
   if (publishing.value) return false
-  if (dirty.value && !await leaveDialog.value.ask({ title: 'Несохранённые изменения',
+  if (!dirty.value) return true
+  return leaveDialog.value.ask({ title: 'Несохранённые изменения',
     message: 'Несохранённые изменения будут потеряны. Сохраните их',
-    cancelText: 'Остаться', confirmText: 'Уйти без сохранения' })) return false
-  if (needsExitDialog(lockState.value, readOnly.value)) {
-    const answer = await exitDialog.value.ask()
-    if (answer === 'stay') return false
-    // Сначала останавливаем продление, чтобы оно не заняло форму снова после DELETE.
-    stopTimer(); generation++
-    // Дожидаемся уже отправленного продления до освобождения.
-    try { await renewalRequest } catch { /* Ошибка продления не мешает уходу. */ }
-    if (answer === 'release') {
-      try { await releaseForm(route.params.id) }
-      catch (error) { if (!error.handled) await leaveDialog.value.ask({ title: 'Не удалось освободить форму', message: error.message, confirmText: 'Продолжить', cancelText: 'Продолжить' }) }
-    }
-  }
-  stopTimer()
-  return true
+    cancelText: 'Остаться', confirmText: 'Уйти без сохранения' })
 }
+
 onBeforeRouteLeave(confirmLeave)
 onBeforeRouteUpdate((to, from) => to.params.id !== from.params.id ? confirmLeave() : true)
-async function leftCoauthors() {
-  coauthorsOpen.value = false; lockState.value = 'idle'; stopTimer(); leaving = true
-  await router.push('/my/forms')
+
+function beforeUnload(event) {
+  if (!dirty.value) return
+  event.preventDefault()
+  event.returnValue = ''
 }
-async function forceRelease() {
-  if (!await lockDialog.value.ask({ title: text.forceButton, message: text.force(currentLock.value?.locked_by?.name), confirmText: text.release })) return
-  try { await forceReleaseForm(route.params.id); await loadForm(route.params.id) }
-  catch (error) { if (!error.handled) showMessage(error.message) }
-}
-async function reloadFresh() {
-  if (!await lockDialog.value.ask({ title: text.reload, message: text.reloadConfirm, confirmText: text.reload })) return
-  await loadForm(route.params.id)
-}
+
+watch(dirty, changed => {
+  if (changed) window.addEventListener('beforeunload', beforeUnload)
+  else window.removeEventListener('beforeunload', beforeUnload)
+})
+onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 
 function showMessage(message) {
   messageDialog.value.show(message)
@@ -139,7 +89,7 @@ function librarySaved(result) {
   messageDialog.value.show(['Блок сохранён в библиотеку', ...(result.warnings || [])], 'Библиотека блоков')
 }
 function addFromLibrary(block) {
-  if (busy.value || readOnly.value || lockBlocked.value) return
+  if (busy.value || readOnly.value) return
   try {
     const added = insertLibraryBlock(block, form.value.blocks)
     form.value.blocks = addBlock(form.value.blocks, added)
@@ -151,7 +101,6 @@ function addFromLibrary(block) {
 
 function handleError(error, savingError = false) {
   if (error.handled) return
-  if (lockConflict(error)) { lost(error); showMessage(`Форму сейчас редактирует ${error.body.locked_by.name}`); return }
   if (savingError) {
     const detail = error.detail ?? error.message
     collapsed.value = expandForErrors(collapsed.value, detail)
@@ -163,50 +112,26 @@ function handleError(error, savingError = false) {
 }
 
 async function loadForm(id) {
-  const current = ++generation
-  stopTimer(); renewing = false; lockState.value = 'idle'; currentLock.value = null; stale.value = false
-  copiedLink.value = false; loading.value = true; errorMessage.value = ''; errorStatus.value = null
-  saved.value = false; form.value = null; metadata.value = null; libraryBlock.value = null; libraryPickerOpen.value = false
+  copiedLink.value = false
+  loading.value = true
+  errorMessage.value = ''
+  errorStatus.value = null
+  saved.value = false
+  form.value = null
+  libraryBlock.value = null
+  libraryPickerOpen.value = false
   collapsed.value = new Set()
-  const valid = () => active && current === generation && route.params.id === id
   try {
-    const initial = await getForm(id)
-    if (!valid()) return
-    metadata.value = initial
-    if (initial.is_published) {
-      form.value = initial; snapshot.value = formSnapshot(initial); return
-    }
-    await nextTick()
-    if (!wasEditConfirmed(sessionStorage, id)) {
-      const collaborators = await getCoauthors(id)
-      if (!valid()) return
-      // Без соавторов занимаем форму автоматически, не запоминая подтверждение.
-      if (needsEditConfirmation(collaborators)) {
-        const accepted = await lockDialog.value.ask({ title: text.startButton, message: text.start, confirmText: text.startButton, cancelText: text.list })
-        if (!valid()) return
-        if (!accepted) { leaving = true; await router.replace(listPath.value); return }
-        confirmEdit(sessionStorage, id)
-      }
-    }
-    lockState.value = 'acquiring'
-    try { currentLock.value = await acquireForm(id) }
-    catch (error) {
-      if (!valid()) return
-      if (lockConflict(error)) { lost(error); return }
-      if (error.status === 409) { await loadForm(id); return }
-      throw error
-    }
-    if (!valid()) return
-    lockState.value = 'owned'
     const result = await getForm(id)
-    if (!valid()) return
-    form.value = prepareFormForEditor(result); metadata.value = result
-    snapshot.value = formSnapshot(form.value)
-    if (result.is_published) lockState.value = 'idle'
-    else if (result.lock?.locked_by && !result.lock.is_mine) lost({ body: result.lock })
-    else startTimer()
-  } catch (error) { if (valid()) handleError(error) }
-  finally { if (valid()) loading.value = false }
+    if (route.params.id === id) {
+      form.value = prepareFormForEditor(result)
+      snapshot.value = formSnapshot(form.value)
+    }
+  } catch (error) {
+    if (route.params.id === id) handleError(error)
+  } finally {
+    if (route.params.id === id) loading.value = false
+  }
 }
 
 async function deleteBlock(index) {
@@ -235,7 +160,7 @@ function applyMove(blocks) {
 }
 
 async function save() {
-  if (busy.value || readOnly.value || lockBlocked.value) return
+  if (busy.value || readOnly.value) return
   saving.value = true
   saved.value = false
   errorMessage.value = ''
@@ -258,7 +183,7 @@ async function save() {
 }
 
 async function publish() {
-  if (busy.value || readOnly.value || lockBlocked.value) return
+  if (busy.value || readOnly.value) return
   if (dirty.value) { showMessage('Сначала сохраните изменения'); return }
   const id = route.params.id
   publishing.value = true
@@ -269,7 +194,6 @@ async function publish() {
     const result = await publishForm(id)
     publishDialog.value.complete()
     if (route.params.id === id) {
-      stopTimer(); lockState.value = 'idle'
       Object.assign(form.value, result)
       saved.value = false
       // В черновике могли показываться ещё не сохранённые значения по умолчанию.
@@ -285,7 +209,6 @@ async function publish() {
     if (route.params.id === id) {
       publishDialog.value.complete()
       if (error.handled) return
-      if (lockConflict(error)) { lost(error); showMessage(`Форму сейчас редактирует ${error.body.locked_by.name}`); return }
       const message = publicationError(error)
       collapsed.value = expandForErrors(collapsed.value, message.lines)
       messageDialog.value.show(message.lines, message.title)
@@ -330,14 +253,8 @@ watch(() => route.params.id, id => { aiNotice.value = aiNoticeStore.take(id); lo
       </div>
       <p v-if="hasAiUnchecked(form)" role="status">{{ moderationText.banner }}</p>
       <p v-if="errorMessage" role="alert" class="error">{{ errorMessage }}</p>
-      <div v-if="!form && lockState === 'occupied'"><p>{{ text.occupied(currentLock) }}</p>
-        <RouterLink :to="listPath">{{ text.list }}</RouterLink>
-        <button v-if="['owner','admin'].includes(metadata?.my_role)" @click="forceRelease">{{ text.forceButton }}</button></div>
-      <button v-else-if="!form" @click="loadForm(route.params.id)">Повторить</button>
-      <template v-if="form">
-        <div v-if="lockState === 'lost'" class="error" role="alert"><p>{{ text.lost(currentLock) }}</p><button @click="renew(true)">{{ text.reacquire }}</button></div>
-        <p v-if="lockState === 'offline'" role="alert">{{ text.network }}</p>
-        <div v-if="stale"><p>{{ text.stale }}</p><button @click="reloadFresh">{{ text.reload }}</button></div>
+      <button v-if="!form" @click="loadForm(route.params.id)">Повторить</button>
+      <template v-else>
         <div v-if="readOnly">
           <p role="status">Форма опубликована и не редактируется</p>
           <div class="actions"><a :href="publicLink">{{ publicLink }}</a><button type="button" @click="copyLink">Копировать</button>
@@ -350,9 +267,8 @@ watch(() => route.params.id, id => { aiNotice.value = aiNoticeStore.take(id); lo
             <p v-if="isAdmin(auth.user) && !readOnly" class="blocked-banner">Вы редактируете чужой черновик: вы вошли как администратор</p>
             <p v-if="form.is_blocked" class="blocked-banner" role="alert">Форма заблокирована администратором: {{ form.block_reason }}</p>
             <div class="field"><label for="form-title">Название</label><input id="form-title" v-model="form.title" :disabled="busy || readOnly"></div>
-            <button v-if="!readOnly" :disabled="busy || lockBlocked">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</button>
-            <button v-if="!readOnly" type="button" :disabled="busy || lockBlocked" v-show="!isAdmin(auth.user)" @click="publish">{{ publishing ? 'Публикуем…' : 'Опубликовать' }}</button>
-            <button type="button" @click="coauthorsOpen = true">{{ text.coauthors }}</button>
+            <button v-if="!readOnly" :disabled="busy">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</button>
+            <button v-if="!readOnly" type="button" :disabled="busy" v-show="!isAdmin(auth.user)" @click="publish">{{ publishing ? 'Публикуем…' : 'Опубликовать' }}</button>
             <button type="button" :disabled="busy" @click="previewOpen = true">Предпросмотр</button>
             <RouterLink v-if="form.is_published" :to="`/forms/${form.id}/stats`">Статистика</RouterLink>
             <span v-if="dirty" role="status">Есть несохранённые изменения</span>
@@ -381,9 +297,6 @@ watch(() => route.params.id, id => { aiNotice.value = aiNoticeStore.take(id); lo
       </template>
     </template>
   </section>
-  <ConfirmDialog ref="lockDialog" />
-  <LockExitDialog ref="exitDialog" />
-  <CoauthorsDialog v-if="coauthorsOpen && form" :form-id="form.id" :role="form.my_role" @close="coauthorsOpen = false" @left="leftCoauthors" />
   <ConfirmDialog ref="leaveDialog" />
   <ConfirmDialog ref="deleteDialog" />
   <MessageDialog ref="messageDialog" />

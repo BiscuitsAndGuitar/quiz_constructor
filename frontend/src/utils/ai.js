@@ -46,7 +46,7 @@ export const moderationText = {
   block: 'Заблокировать', close: 'Закрыть',
 }
 export function hasAiUnchecked(form) {
-  return form?.is_published === true && form?.is_ai_unchecked === true
+  return form?.is_published === true && form?.ai_unchecked === true
 }
 export function publicationError(error) {
   if (error.status === 422 && error.problems?.length) return { title: moderationText.publishError, lines: error.problems }

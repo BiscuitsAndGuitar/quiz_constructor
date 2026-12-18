@@ -1,4 +1,3 @@
-from app.services.form_collaboration import remove_user_collaboration
 from sqlalchemy import select, func, or_
 from sqlalchemy.exc import IntegrityError
 from app.models import User, Role, Form, Attempt, LibraryBlock
@@ -123,13 +122,10 @@ def change_user(db, admin_id, id, action, value=None):
             if changed and value == PARTICIPANT and db.scalar(select(Form.id).where(Form.author_id == id).limit(1)) is not None:
                 raise AdminUserError(409, 'У составителя есть формы: сначала передайте или удалите их')
             details = f'{user.email}: {user.role.code} → {value}'
-            if changed and value == PARTICIPANT:
-                remove_user_collaboration(db, user.id)
             user.role = db.scalars(select(Role).where(Role.code == value)).one()
         elif action == 'reset_user_password':
             user.password_hash = hash_password(value)
         elif action == 'delete_user':
-            remove_user_collaboration(db, user.id)
             # Как при обычном удалении: db.delete и каскады БД, но один commit вместе с журналом.
             for form in db.scalars(select(Form).where(Form.author_id == id, Form.is_published.is_(False))):
                 db.delete(form)

@@ -13,10 +13,10 @@ test('Модерация API: адреса, фильтр и полный отв�
   const calls = []
   globalThis.fetch = async (url, options) => { calls.push({ url, ...options }); return new Response('{}') }
   await aiCheckForm(7); await approveFormAi(7); await publishForm(7)
-  await listAdminForms({ is_ai_unchecked: true, author_id: 4, is_test: false }); await getActionTypes()
+  await listAdminForms({ ai_unchecked: true, author_id: 4, is_test: false }); await getActionTypes()
   assert.deepEqual(calls.slice(0,3).map(c => [c.url, c.method]), [
     [baseUrl + '/admin/forms/7/ai-check', 'POST'], [baseUrl + '/admin/forms/7/approve-ai', 'POST'], [baseUrl + '/forms/7/publish', 'POST']])
-  assert.equal(calls[3].url, baseUrl + '/admin/forms?is_ai_unchecked=true&author_id=4&is_test=false')
+  assert.equal(calls[3].url, baseUrl + '/admin/forms?ai_unchecked=true&author_id=4&is_test=false')
   assert.equal(calls[4].url, baseUrl + '/admin/action-types')
   assert.ok(calls.every(c => c.headers.Authorization === 'Bearer test-token'))
   for (const fn of [publishForm, aiCheckForm, approveFormAi]) for (const status of [422,409,503]) {

@@ -38,7 +38,7 @@ class FormTransferResponse(BaseModel):
 
 
 class AdminFormItem(FormBlockResponse):
-    is_ai_unchecked: bool
+    ai_unchecked: bool
     is_test: bool
     title: str
     is_published: bool
@@ -56,7 +56,7 @@ class AdminFormList(BaseModel):
 
 class FormAiApproved(BaseModel):
     id: int
-    is_ai_unchecked: bool
+    ai_unchecked: bool
 
 
 class FormAiChecked(FormAiApproved):

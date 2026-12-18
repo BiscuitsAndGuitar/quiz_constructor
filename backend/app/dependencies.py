@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.role import AUTHOR, PARTICIPANT, ADMIN
-from app.models import Form, User, Attempt, LibraryBlock, FormCoauthor
+from app.models import Form, User, Attempt, LibraryBlock
 from sqlalchemy import select
 import secrets
 from app.services.security import decode_access_token
@@ -59,30 +59,12 @@ def require_form_reader(user: User = Depends(get_current_user)) -> User:
     return user
 
 
-def form_role(db, form, user):
-    if user.is_admin:
-        return 'admin'
-    if user.role.code != AUTHOR:
-        return None
-    if form.author_id == user.id:
-        return 'owner'
-    if db.get(FormCoauthor, (form.id, user.id)) is not None:
-        return 'coauthor'
-    return None
-
-
-def check_form_access(db, form, user, roles=('owner', 'coauthor', 'admin')):
-    role = form_role(db, form, user)
-    if role not in roles:
-        raise HTTPException(status_code=403, detail="Нет доступа к чужой форме")
-    return role
-
-
 def get_visible_form(id: int, user: User = Depends(require_form_reader), db: Session = Depends(get_db)) -> Form:
     form = db.get(Form, id) if 1 <= id <= 2147483647 else None
     if form is None:
         raise HTTPException(status_code=404, detail="Форма не найдена")
-    check_form_access(db, form, user)
+    if user.role.code != ADMIN and form.author_id != user.id:
+        raise HTTPException(status_code=403, detail="Нет доступа к чужой форме")
     return form
 
 
@@ -93,19 +75,7 @@ def get_editable_form(form: Form = Depends(get_visible_form)) -> Form:
 
 
 def get_owned_form(id: int, user: User = Depends(require_author), db: Session = Depends(get_db)) -> Form:
-    form = get_visible_form(id, user, db)
-    check_form_access(db, form, user, ('owner',))
-    return form
-
-
-def get_author_form(id: int, user: User = Depends(require_author), db: Session = Depends(get_db)) -> Form:
     return get_visible_form(id, user, db)
-
-
-def get_managed_form(id: int, user: User = Depends(require_form_reader), db: Session = Depends(get_db)) -> Form:
-    form = get_visible_form(id, user, db)
-    check_form_access(db, form, user, ('owner', 'admin'))
-    return form
 
 
 def optional_user(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
