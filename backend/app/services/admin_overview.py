@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import select, func
 from app.models import User, Role, Form, Attempt, LibraryBlock, AdminAction, AdminActionType
+from app.models import FormReport
 from app.models.role import PARTICIPANT, AUTHOR, ADMIN
 from app.services.admin_users import AdminUserError
 
@@ -19,6 +20,7 @@ def summary(db, now=None):
         'forms': {'surveys': count(Form, Form.is_test.is_(False)), 'tests': count(Form, Form.is_test.is_(True)),
                   'drafts': count(Form, Form.is_published.is_(False)), 'published': count(Form, Form.is_published.is_(True)),
                   'ai_unchecked': count(Form, Form.is_published.is_(True), Form.ai_unchecked.is_(True)),
+                  'reported': count(Form, Form.id.in_(select(FormReport.form_id).where(FormReport.is_reviewed.is_(False)))),
                   'blocked': count(Form, Form.is_blocked.is_(True))},
         'attempts': {'total': count(Attempt), 'finished': count(Attempt, Attempt.finished_at.is_not(None)),
                      'last_7_days': count(Attempt, Attempt.started_at >= now - timedelta(days=7), Attempt.started_at <= now)},

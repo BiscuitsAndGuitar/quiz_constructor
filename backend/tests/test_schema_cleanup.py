@@ -46,9 +46,11 @@ def test_migration_paths_and_data(db_session, users, start):
     db_session.add(form)
     db_session.flush()
     connection = db_session.connection()
-    final_schema = normalized_schema(connection)
     savepoint = connection.begin_nested()
     try:
+        # Проверяем историческую миграцию на её собственной версии схемы.
+        migrate(connection, '0011', 'downgrade')
+        final_schema = normalized_schema(connection)
         migrate(connection, '0010', 'downgrade')
         previous_schema = normalized_schema(connection)
         previous_codes = set(connection.scalars(text('SELECT code FROM admin_action_types')))
@@ -97,6 +99,8 @@ def test_migration_rejects_nested_groups_before_changes(db_session, users):
     connection = db_session.connection()
     savepoint = connection.begin_nested()
     try:
+        # Проверяем историческую миграцию на её собственной версии схемы.
+        migrate(connection, '0011', 'downgrade')
         migrate(connection, '0010', 'downgrade')
         before = normalized_schema(connection)
         # Находим прежнюю ссылку группы на себя по метаданным старой миграции.

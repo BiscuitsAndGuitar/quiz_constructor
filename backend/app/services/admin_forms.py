@@ -5,6 +5,7 @@ from app.services.admin_users import AdminUserError, lock_admin_changes
 from app.services.admin_actions import record_action
 from app.services.forms import delete_form
 from app.services.form_copy import copy_form
+from app.services.reports import mark_reviewed
 
 
 def author_data(user):
@@ -67,6 +68,7 @@ def change_form(db, admin_id, id, action, *, reason=None, author_id=None):
                 raise AdminUserError(409, 'Форма уже заблокирована')
             form.is_blocked = True
             form.block_reason = reason
+            mark_reviewed(db, form.id, admin_id)
             details += f'. Причина: {reason}'
         elif action == 'unblock_form':
             changed = form.is_blocked

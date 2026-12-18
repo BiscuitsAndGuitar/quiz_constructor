@@ -133,6 +133,8 @@ def test_migration(db_session):
     connection = db_session.connection()
     savepoint = connection.begin_nested()
     try:
+        assert connection.scalar(text('SELECT count(*) FROM admin_action_types')) == 18
+        migrate(connection, '0011', 'downgrade')
         assert connection.scalar(text('SELECT count(*) FROM admin_action_types')) == 17
         migrate(connection, '0010', 'downgrade')
         migrate(connection, '0009', 'downgrade')

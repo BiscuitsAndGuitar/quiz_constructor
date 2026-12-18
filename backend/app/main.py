@@ -22,6 +22,9 @@ from app.routers.admin_library import router as admin_library_router
 from app.routers.admin_overview import router as admin_overview_router
 
 from app.routers.ai import router as ai_router
+from app.routers.reports import router as reports_router
+from app.routers.admin_reports import router as admin_reports_router
+from app.services.reports import ReportError
 
 app = FastAPI(title="Конструктор опросов и тестов")
 app.include_router(ai_router)
@@ -36,6 +39,13 @@ app.include_router(admin_users_router)
 app.include_router(admin_forms_router)
 app.include_router(admin_library_router)
 app.include_router(admin_overview_router)
+app.include_router(reports_router)
+app.include_router(admin_reports_router)
+
+
+@app.exception_handler(ReportError)
+async def report_error_handler(request, error):
+    return JSONResponse(status_code=error.status, content={'detail': error.detail})
 
 
 @app.exception_handler(AdminUserError)
@@ -107,6 +117,11 @@ async def validation_error_handler(request, error: RequestValidationError):
         }.get(field, "Неверные данные запроса")
     if request.url.path.startswith("/admin/") and field == "limit":
         detail = "limit должен быть целым числом от 1 до 200"
+    if request.url.path.startswith('/attempts/') and request.url.path.endswith('/report'):
+        if field == 'reason':
+            detail = 'Укажите причину жалобы из списка'
+        elif field == 'comment':
+            detail = 'Пояснение к жалобе должно быть текстом не длиннее 500 символов'
     if "answers" in location:
         detail = "Ответы должны содержать целый question_id, список целых option_ids или строку text"
     if "questions" in location and field in {"points", "allow_partial_scoring", "is_correct", "correct_text_answers"}:
